@@ -1,0 +1,996 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Calendar,
+  ChevronRight,
+  Church,
+  Headphones,
+  LogIn,
+  LogOut,
+  Megaphone,
+  Menu,
+  Moon,
+  Music,
+  Palette,
+  RefreshCw,
+  Search,
+  Share2,
+  Square,
+  Sun,
+  X,
+} from 'lucide-react';
+import {
+  LITURGICAL_PALETTES,
+  liturgicalInfoFor,
+  type LiturgicalDayInfo,
+  type LiturgicalPalette,
+} from '../lib/liturgy';
+import {
+  LANGUAGE_OPTIONS,
+  pickLocalized,
+  type Announcement,
+  type AppConfig,
+  type AppLanguage,
+  type AppRoute,
+  type BibleBook,
+  type BibleVerse,
+  type DailyReading,
+  type FavoriteItem,
+  type Hymn,
+  type MagisteriumDoc,
+  type Prayer,
+  type Saint,
+  type WorshipStep,
+} from '../lib/types';
+
+export function LanguagePills({
+  language,
+  onChange,
+  palette,
+  darkTheme,
+}: {
+  language: AppLanguage;
+  onChange: (l: AppLanguage) => void;
+  palette: LiturgicalPalette;
+  darkTheme: boolean;
+}) {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {LANGUAGE_OPTIONS.map((opt) => {
+        const active = opt.code === language;
+        return (
+          <button
+            key={opt.code}
+            type="button"
+            onClick={() => onChange(opt.code)}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer"
+            style={{
+              backgroundColor: active ? accent : 'transparent',
+              borderColor: active ? accent : 'var(--border)',
+              color: active ? onAccent : 'var(--text-muted)',
+            }}
+          >
+            {opt.short} · {opt.label.split(' ')[0]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+async function shareText(title: string, text: string, onToast: (m: string) => void) {
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text });
+    } else {
+      await navigator.clipboard.writeText(`${title}\n${text}`);
+      onToast('Teks disalin ke clipboard!');
+    }
+  } catch {
+    // user cancelled share
+  }
+}
+
+export const PageHeader: React.FC<{
+  title: string;
+  subtitle?: string;
+  onOpenMenu: () => void;
+  accent: string;
+  right?: React.ReactNode;
+}> = ({ title, subtitle, onOpenMenu, accent, right }) => (
+  <header className="flex items-center justify-between gap-3 mb-5">
+    <div className="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        onClick={onOpenMenu}
+        aria-label="Buka menu"
+        className="lg:hidden p-2.5 rounded-xl border shrink-0 cursor-pointer"
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+      >
+        <Menu size={18} />
+      </button>
+      <div className="min-w-0">
+        <h1 className="font-display font-bold text-2xl truncate">{title}</h1>
+        {subtitle && (
+          <p className="text-xs truncate mt-0.5" style={{ color: accent }}>
+            {subtitle}
+          </p>
+        )}
+      </div>
+    </div>
+    {right}
+  </header>
+);
+
+interface BerandaProps {
+  liturgicalDay: LiturgicalDayInfo;
+  palette: LiturgicalPalette;
+  darkTheme: boolean;
+  language: AppLanguage;
+  onLanguageChange: (l: AppLanguage) => void;
+  reading: DailyReading | null;
+  saint: Saint | null;
+  dailyVerse: BibleVerse | null;
+  announcements: Announcement[];
+  favoriteIds: Set<string>;
+  userName: string;
+  userPhoto: string | null;
+  onOpenMenu: () => void;
+  onNavigate: (r: AppRoute) => void;
+  onToggleFavorite: (type: FavoriteItem['targetType'], id: string, citation: string, snippet: string) => void;
+  onToast: (m: string) => void;
+}
+
+export const BerandaView: React.FC<BerandaProps> = ({
+  liturgicalDay,
+  palette,
+  darkTheme,
+  language,
+  onLanguageChange,
+  reading,
+  saint,
+  dailyVerse,
+  announcements,
+  favoriteIds,
+  userName,
+  userPhoto,
+  onOpenMenu,
+  onNavigate,
+  onToggleFavorite,
+  onToast,
+}) => {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
+  const [showLiturgyModal, setShowLiturgyModal] = useState(false);
+  const [readingPopup, setReadingPopup] = useState<{ label: string; ref: string; text: string } | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+
+  const greeting =
+    language === 'bt'
+      ? 'Horas & Dame,'
+      : language === 'en'
+        ? 'Grace and Peace,'
+        : language === 'la'
+          ? 'Pax Domini,'
+          : 'Berkah Dalem,';
+  const colorLabel =
+    language === 'bt'
+      ? palette.labelBt
+      : language === 'en'
+        ? palette.labelEn
+        : language === 'la'
+          ? palette.labelLa
+          : palette.labelId;
+  const feastTitle = reading
+    ? pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
+    : liturgicalDay.defaultTitleId;
+
+  const initials = userName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  const handleToggleAudio = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onToast('Fitur audio browser tidak tersedia di perangkat ini.');
+      return;
+    }
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    if (!reading) return;
+    const text = [
+      reading.firstRef ? `Bacaan Pertama, ${reading.firstRef}. ${reading.firstText}` : '',
+      reading.psalmRef ? `Mazmur Tanggapan, ${reading.psalmRef}. ${reading.psalmText}` : '',
+      reading.secondRef ? `Bacaan Kedua, ${reading.secondRef}. ${reading.secondText}` : '',
+      reading.gospelRef ? `Injil Suci, ${reading.gospelRef}. ${reading.gospelText}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = language === 'en' ? 'en-US' : language === 'la' ? 'it-IT' : 'id-ID';
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const readingRows = reading
+    ? [
+        { label: 'Bacaan I', ref: reading.firstRef, text: reading.firstText },
+        { label: 'Mazmur', ref: reading.psalmRef, text: reading.psalmText },
+        ...(reading.secondRef ? [{ label: 'Bacaan II', ref: reading.secondRef, text: reading.secondText }] : []),
+        { label: 'Injil', ref: reading.gospelRef, text: reading.gospelText },
+      ].filter((r) => r.ref)
+    : [];
+
+  return (
+    <div className="space-y-5">
+      {/* Greeting Header matching reference mockup */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            {greeting}
+          </p>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl truncate mt-0.5">
+            {userName}
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Buka menu dan profil"
+          className="w-12 h-12 rounded-full overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition hover:opacity-90"
+          style={{
+            border: `2px solid ${accent}`,
+            backgroundColor: 'var(--surface-elevated)',
+            color: accent,
+          }}
+        >
+          {userPhoto ? (
+            <img src={userPhoto} alt={userName} className="w-full h-full object-cover" />
+          ) : (
+            <span className="font-display font-bold text-sm">{initials || 'BK'}</span>
+          )}
+        </button>
+      </div>
+
+      {/* Hero Liturgical Calendar Card */}
+      <div
+        onClick={() => setShowLiturgyModal(true)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => e.key === 'Enter' && setShowLiturgyModal(true)}
+        className="rounded-[26px] p-6 cursor-pointer transition hover:brightness-[0.98]"
+        style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}
+      >
+        <div className="flex items-center gap-2.5">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: palette.heroAccentDot }}
+          />
+          <span
+            className="text-xs font-bold uppercase tracking-[0.1em]"
+            style={{ color: palette.heroInkMuted }}
+          >
+            Kalender Liturgi
+          </span>
+        </div>
+        <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight mt-3.5">
+          {feastTitle}
+        </h2>
+        <p className="text-[15px] mt-3">{liturgicalDay.formattedDateId}</p>
+        <p className="text-sm mt-1.5 inline-flex items-center gap-2" style={{ color: palette.heroInkMuted }}>
+          <Palette size={15} style={{ color: palette.heroAccentDot }} />
+          Warna liturgi {colorLabel}
+        </p>
+        <div className="mt-4">
+          <span className="text-sm font-medium underline underline-offset-4">Lihat keterangan</span>
+        </div>
+      </div>
+
+      {/* Elevated Dark Bacaan Hari Ini Card */}
+      <section
+        className="rounded-[26px] border p-5 sm:p-6"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <h2 className="font-display font-bold text-2xl mb-3">Bacaan Hari Ini</h2>
+        <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+          {readingRows.map((row) => (
+            <button
+              key={row.label}
+              type="button"
+              onClick={() => setReadingPopup(row)}
+              className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:opacity-85 transition cursor-pointer"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <span className="font-medium text-sm sm:text-base">{row.label}</span>
+              <span className="inline-flex items-center gap-2 text-sm sm:text-base" style={{ color: 'var(--text-muted)' }}>
+                <span>{row.ref}</span>
+                <ChevronRight size={17} />
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleAudio}
+          className="mt-4 w-full py-3.5 rounded-2xl border font-semibold text-sm inline-flex items-center justify-center gap-2.5 cursor-pointer transition hover:opacity-90"
+          style={{
+            backgroundColor: speaking ? accent : 'transparent',
+            borderColor: speaking ? accent : 'var(--border)',
+            color: speaking ? onAccent : accent,
+          }}
+        >
+          {speaking ? <Square size={16} /> : <Headphones size={18} />}
+          <span>{speaking ? 'Hentikan audio bacaan' : 'Dengarkan bacaan'}</span>
+        </button>
+      </section>
+
+      {/* Ayat Hari Ini */}
+      {dailyVerse && (() => {
+        const text = pickLocalized(language, dailyVerse.textBt, dailyVerse.textId, dailyVerse.textEn, dailyVerse.textLa);
+        const citation = `${dailyVerse.bookCode} ${dailyVerse.chapter}:${dailyVerse.verse}`;
+        const saved = favoriteIds.has(`VERSE_${dailyVerse.id}`);
+        return (
+          <section
+            className="rounded-3xl border p-5 space-y-3"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-xl">Ayat Hari Ini</h3>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onToggleFavorite('VERSE', dailyVerse.id, citation, text)}
+                  className="p-2 rounded-xl hover:opacity-80 cursor-pointer"
+                  aria-label="Simpan ayat"
+                  style={{ color: saved ? accent : 'var(--text-muted)' }}
+                >
+                  {saved ? <BookmarkCheck size={19} /> : <Bookmark size={19} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shareText(citation, `"${text}" — ${citation}`, onToast)}
+                  className="p-2 rounded-xl hover:opacity-80 cursor-pointer"
+                  aria-label="Bagikan ayat"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Share2 size={18} />
+                </button>
+              </div>
+            </div>
+            <LanguagePills language={language} onChange={onLanguageChange} palette={palette} darkTheme={darkTheme} />
+            <p className="font-reading text-lg leading-relaxed">“{text}”</p>
+            <p className="text-xs font-semibold" style={{ color: accent }}>
+              {citation}
+            </p>
+          </section>
+        );
+      })()}
+
+      {/* Quick Worship Shortcuts */}
+      <div className="grid grid-cols-2 gap-3">
+        {[
+          {
+            title: liturgicalDay.isEasterSeason ? 'Regina Caeli' : 'Angelus',
+            sub: '06 · 12 · 18',
+            icon: <Church size={18} />,
+            target: { kind: 'doa' as const, filter: 'KUMPULAN_DOA' as const, title: 'Kumpulan Doa' },
+          },
+          {
+            title: 'Teks Misa',
+            sub: '4 Bahasa',
+            icon: <Church size={18} />,
+            target: { kind: 'ibadat' as const, guideType: 'TEKS_MISA' as const, title: 'Teks Misa' },
+          },
+          {
+            title: 'Buku Lagu BETK',
+            sub: 'PS · MB · BETK',
+            icon: <Music size={18} />,
+            target: { kind: 'lagu' as const, book: 'BETK' as const },
+          },
+          {
+            title: 'Kalender Liturgi',
+            sub: `Thn ${liturgicalDay.sundayCycle} / ${liturgicalDay.weekdayCycle}`,
+            icon: <Calendar size={18} />,
+            target: { kind: 'kalender' as const },
+          },
+        ].map((s) => (
+          <button
+            key={s.title}
+            type="button"
+            onClick={() => onNavigate(s.target)}
+            className="rounded-2xl border p-4 text-left hover:opacity-90 transition cursor-pointer"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div style={{ color: accent }}>{s.icon}</div>
+            <p className="font-display font-bold text-base mt-2">{s.title}</p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              {s.sub}
+            </p>
+          </button>
+        ))}
+      </div>
+
+      {/* Latest Announcement */}
+      {announcements[0] && (
+        <button
+          type="button"
+          onClick={() => onNavigate({ kind: 'pengumuman' })}
+          className="w-full rounded-3xl border p-5 text-left hover:opacity-90 transition cursor-pointer"
+          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <p className="text-xs font-semibold inline-flex items-center gap-1.5" style={{ color: accent }}>
+            <Megaphone size={14} /> Pengumuman · {announcements[0].dateLabel}
+          </p>
+          <p className="font-display font-bold text-lg mt-1.5">{announcements[0].title}</p>
+          <p className="text-sm mt-1 line-clamp-2" style={{ color: 'var(--text-muted)' }}>
+            {announcements[0].body}
+          </p>
+        </button>
+      )}
+
+      {/* Modal: Liturgical Explanation */}
+      {showLiturgyModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setShowLiturgyModal(false)}>
+          <div
+            className="w-full max-w-lg rounded-3xl border p-6 space-y-3 max-h-[85vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span
+                className="px-3 py-1 rounded-full text-xs font-bold"
+                style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}
+              >
+                {liturgicalDay.rank} · Warna {colorLabel}
+              </span>
+              <button type="button" onClick={() => setShowLiturgyModal(false)} className="p-1.5 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <h3 className="font-display font-bold text-2xl">{feastTitle}</h3>
+            <p className="text-xs font-semibold" style={{ color: accent }}>
+              {liturgicalDay.formattedDateId} · Tahun {liturgicalDay.sundayCycle} / Siklus {liturgicalDay.weekdayCycle}
+            </p>
+            <p className="font-reading text-sm leading-relaxed">
+              {reading?.explanation || liturgicalDay.explanation}
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Arti Warna Liturgi: {palette.meaningId}
+            </p>
+            {saint && (
+              <div className="pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                  Santo / Santa Hari Ini
+                </p>
+                <p className="font-display font-bold mt-1">
+                  {pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa)}
+                </p>
+                <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  {pickLocalized(language, saint.bioBt, saint.bioId, saint.bioEn, saint.bioLa)}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Reading Detail */}
+      {readingPopup && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setReadingPopup(null)}>
+          <div
+            className="w-full max-w-xl rounded-3xl border p-6 space-y-3 max-h-[85vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                  {readingPopup.label}
+                </p>
+                <h3 className="font-display font-bold text-2xl mt-0.5">{readingPopup.ref}</h3>
+              </div>
+              <button type="button" onClick={() => setReadingPopup(null)} className="p-1.5 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <p className="font-reading text-[15px] leading-relaxed whitespace-pre-line">
+              {readingPopup.text}
+            </p>
+            <button
+              type="button"
+              onClick={() => shareText(`${readingPopup.label} · ${readingPopup.ref}`, readingPopup.text, onToast)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: accent }}
+            >
+              <Share2 size={14} /> Bagikan Bacaan
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const BibleView: React.FC<{
+  books: BibleBook[];
+  verses: BibleVerse[];
+  initialTestament?: 'OT' | 'DEUTERO' | 'NT';
+  language: AppLanguage;
+  onLanguageChange: (l: AppLanguage) => void;
+  palette: LiturgicalPalette;
+  darkTheme: boolean;
+  favoriteIds: Set<string>;
+  onToggleFavorite: (type: FavoriteItem['targetType'], id: string, citation: string, snippet: string) => void;
+  onOpenMenu: () => void;
+  onToast: (m: string) => void;
+}> = ({
+  books,
+  verses,
+  initialTestament = 'NT',
+  language,
+  onLanguageChange,
+  palette,
+  darkTheme,
+  favoriteIds,
+  onToggleFavorite,
+  onOpenMenu,
+  onToast,
+}) => {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
+  const [testament, setTestament] = useState<'OT' | 'DEUTERO' | 'NT'>(initialTestament);
+  const [selectedBook, setSelectedBook] = useState<string>(
+    books.find((b) => b.testament === initialTestament)?.code || books[0]?.code || 'JHN'
+  );
+  const [search, setSearch] = useState('');
+  const [parallel, setParallel] = useState(false);
+
+  const filteredBooks = useMemo(() => books.filter((b) => b.testament === testament), [books, testament]);
+  const bookObj = books.find((b) => b.code === selectedBook) || filteredBooks[0];
+
+  const displayedVerses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (q) {
+      return verses.filter(
+        (v) =>
+          v.textId.toLowerCase().includes(q) ||
+          v.textBt.toLowerCase().includes(q) ||
+          v.textEn.toLowerCase().includes(q) ||
+          v.textLa.toLowerCase().includes(q) ||
+          v.bookCode.toLowerCase().includes(q)
+      );
+    }
+    return verses.filter((v) => v.bookCode === (bookObj?.code || selectedBook));
+  }, [verses, search, bookObj, selectedBook]);
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Firman Allah"
+        subtitle={bookObj ? pickLocalized(language, bookObj.nameBt, bookObj.nameId, bookObj.nameEn, bookObj.nameLa) : 'Kitab Suci'}
+        onOpenMenu={onOpenMenu}
+        accent={accent}
+        right={
+          <button
+            type="button"
+            onClick={() => setParallel(!parallel)}
+            className="px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+            style={{
+              borderColor: parallel ? accent : 'var(--border)',
+              color: parallel ? onAccent : 'var(--text)',
+              backgroundColor: parallel ? accent : 'var(--surface)',
+            }}
+          >
+            Paralel
+          </button>
+        }
+      />
+
+      <LanguagePills language={language} onChange={onLanguageChange} palette={palette} darkTheme={darkTheme} />
+
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['OT', 'Perjanjian Lama'],
+            ['DEUTERO', 'Deutrokanonika'],
+            ['NT', 'Perjanjian Baru'],
+          ] as const
+        ).map(([code, label]) => (
+          <button
+            key={code}
+            type="button"
+            onClick={() => {
+              setTestament(code);
+              const first = books.find((b) => b.testament === code);
+              if (first) setSelectedBook(first.code);
+            }}
+            className="px-3.5 py-2 rounded-full text-xs font-semibold border cursor-pointer"
+            style={{
+              backgroundColor: testament === code ? accent : 'var(--surface)',
+              borderColor: testament === code ? accent : 'var(--border)',
+              color: testament === code ? onAccent : 'var(--text)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <select
+          value={bookObj?.code || selectedBook}
+          onChange={(e) => setSelectedBook(e.target.value)}
+          className="rounded-xl border px-3 py-2.5 text-sm"
+          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        >
+          {filteredBooks.map((b) => (
+            <option key={b.code} value={b.code}>
+              {pickLocalized(language, b.nameBt, b.nameId, b.nameEn, b.nameLa)}
+            </option>
+          ))}
+        </select>
+        <div
+          className="flex items-center gap-2 rounded-xl border px-3"
+          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <Search size={16} style={{ color: 'var(--text-muted)' }} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari ayat..."
+            className="w-full py-2.5 text-sm bg-transparent outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {displayedVerses.map((v) => {
+          const text = pickLocalized(language, v.textBt, v.textId, v.textEn, v.textLa);
+          const citation = `${v.bookCode} ${v.chapter}:${v.verse}`;
+          const saved = favoriteIds.has(`VERSE_${v.id}`);
+          return (
+            <article
+              key={v.id}
+              className="rounded-2xl border p-4 space-y-2"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
+              {v.heading && (
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                  {v.heading}
+                </p>
+              )}
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-reading text-[16px] leading-relaxed">
+                  <span className="font-ui font-bold text-xs mr-2" style={{ color: accent }}>
+                    {v.chapter}:{v.verse}
+                  </span>
+                  {text}
+                </p>
+                <div className="flex shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite('VERSE', v.id, citation, text)}
+                    className="p-1.5 cursor-pointer"
+                    style={{ color: saved ? accent : 'var(--text-muted)' }}
+                    aria-label="Simpan ayat"
+                  >
+                    {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shareText(citation, `"${text}" — ${citation}`, onToast)}
+                    className="p-1.5 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label="Bagikan ayat"
+                  >
+                    <Share2 size={16} />
+                  </button>
+                </div>
+              </div>
+              {parallel && (
+                <div className="pt-2 border-t text-xs space-y-1 opacity-80" style={{ borderColor: 'var(--border)' }}>
+                  <p><strong>BT:</strong> {v.textBt || '—'}</p>
+                  <p><strong>EN:</strong> {v.textEn || '—'}</p>
+                  <p><strong>LA:</strong> {v.textLa || '—'}</p>
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {displayedVerses.length === 0 && (
+          <div className="rounded-2xl border p-6 text-center text-sm" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+            Belum ada ayat tersimpan untuk kitab ini. Admin dapat mengimpor CSV kitab ini melalui <strong>Admin Studio</strong>.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const SimpleCollectionView: React.FC<{
+  title: string;
+  subtitle: string;
+  items: { id: string; badge?: string; title: string; body: string; footer?: string }[];
+  palette: LiturgicalPalette;
+  darkTheme: boolean;
+  onOpenMenu: () => void;
+  extra?: React.ReactNode;
+}> = ({ title, subtitle, items, palette, darkTheme, onOpenMenu, extra }) => {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  return (
+    <div className="space-y-4">
+      <PageHeader title={title} subtitle={subtitle} onOpenMenu={onOpenMenu} accent={accent} />
+      {extra}
+      <div className="space-y-3">
+        {items.map((it) => (
+          <article
+            key={it.id}
+            className="rounded-2xl border p-5 space-y-2"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            {it.badge && (
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: accent }}>
+                {it.badge}
+              </p>
+            )}
+            <h3 className="font-display font-bold text-lg">{it.title}</h3>
+            <p className="font-reading text-sm leading-relaxed whitespace-pre-line">{it.body}</p>
+            {it.footer && (
+              <p className="text-xs pt-1" style={{ color: 'var(--text-muted)' }}>
+                {it.footer}
+              </p>
+            )}
+          </article>
+        ))}
+        {items.length === 0 && (
+          <div className="rounded-2xl border p-6 text-center text-sm" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+            Konten belum tersedia. Impor melalui Admin Studio.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const KalenderView: React.FC<{
+  selectedDay: LiturgicalDayInfo;
+  onSelectDate: (y: number, m: number, d: number) => void;
+  onGoBeranda: () => void;
+  palette: LiturgicalPalette;
+  darkTheme: boolean;
+  onOpenMenu: () => void;
+}> = ({ selectedDay, onSelectDate, onGoBeranda, palette, darkTheme, onOpenMenu }) => {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  const [ym, setYm] = useState({ year: selectedDay.year, month: selectedDay.month });
+  const daysInMonth = new Date(ym.year, ym.month, 0).getDate();
+  const firstDow = new Date(ym.year, ym.month - 1, 1).getDay();
+  const monthLabel = new Date(ym.year, ym.month - 1, 1).toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Kalender Liturgi" subtitle={`Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`} onOpenMenu={onOpenMenu} accent={accent} />
+
+      <div className="rounded-3xl border p-5 space-y-4" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setYm((p) => (p.month === 1 ? { year: p.year - 1, month: 12 } : { ...p, month: p.month - 1 }))}
+            className="px-3 py-1.5 rounded-xl border text-xs cursor-pointer"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            ← Sebelumnya
+          </button>
+          <span className="font-display font-bold text-lg capitalize">{monthLabel}</span>
+          <button
+            type="button"
+            onClick={() => setYm((p) => (p.month === 12 ? { year: p.year + 1, month: 1 } : { ...p, month: p.month + 1 }))}
+            className="px-3 py-1.5 rounded-xl border text-xs cursor-pointer"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            Berikutnya →
+          </button>
+        </div>
+        <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
+          {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => (
+            <div key={d} className="font-bold py-1 opacity-60">
+              {d}
+            </div>
+          ))}
+          {Array.from({ length: firstDow }).map((_, i) => (
+            <div key={`e_${i}`} />
+          ))}
+          {Array.from({ length: daysInMonth }).map((_, idx) => {
+            const d = idx + 1;
+            const info = liturgicalInfoFor(ym.year, ym.month, d);
+            const p = LITURGICAL_PALETTES[info.colorCode];
+            const active = info.dateKey === selectedDay.dateKey;
+            return (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onSelectDate(ym.year, ym.month, d)}
+                className="aspect-square rounded-xl flex flex-col items-center justify-center gap-1 border transition cursor-pointer"
+                style={{
+                  borderColor: active ? accent : 'var(--border)',
+                  backgroundColor: active ? `${accent}22` : 'var(--bg)',
+                }}
+              >
+                <span className="font-semibold">{d}</span>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.calendarDot }} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rounded-3xl p-5 space-y-2" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
+        <p className="text-xs font-bold uppercase tracking-wider opacity-75">{selectedDay.rank}</p>
+        <h3 className="font-display font-bold text-xl">{selectedDay.defaultTitleId}</h3>
+        <p className="text-sm">{selectedDay.formattedDateId}</p>
+        <p className="text-xs opacity-80">{selectedDay.explanation}</p>
+        <button
+          type="button"
+          onClick={onGoBeranda}
+          className="mt-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+          style={{ backgroundColor: palette.heroInk, color: palette.heroFill }}
+        >
+          Tampilkan di Beranda
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const PengaturanView: React.FC<{
+  darkTheme: boolean;
+  onDarkThemeChange: (v: boolean) => void;
+  colorOverride: string;
+  onColorOverrideChange: (c: string) => void;
+  isSignedIn: boolean;
+  userEmail: string | null;
+  isAdmin: boolean;
+  previewAsReader: boolean;
+  onPreviewAsReaderChange: (v: boolean) => void;
+  isFirebaseConfigured: boolean;
+  isSyncing: boolean;
+  onSync: () => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onNavigate: (r: AppRoute) => void;
+  palette: LiturgicalPalette;
+  onOpenMenu: () => void;
+}> = ({
+  darkTheme,
+  onDarkThemeChange,
+  colorOverride,
+  onColorOverrideChange,
+  isSignedIn,
+  userEmail,
+  isAdmin,
+  previewAsReader,
+  onPreviewAsReaderChange,
+  isFirebaseConfigured,
+  isSyncing,
+  onSync,
+  onSignIn,
+  onSignOut,
+  onNavigate,
+  palette,
+  onOpenMenu,
+}) => {
+  const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
+  const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Pengaturan" subtitle="Sinkronisasi, Tema & Akun" onOpenMenu={onOpenMenu} accent={accent} />
+
+      {isAdmin && (
+        <div className="rounded-3xl p-5 space-y-3" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
+          <h3 className="font-display font-bold text-lg">Akun Admin Terverifikasi</h3>
+          <label className="flex items-center justify-between text-sm cursor-pointer">
+            <span>Pratinjau sebagai Pembaca</span>
+            <input type="checkbox" checked={previewAsReader} onChange={(e) => onPreviewAsReaderChange(e.target.checked)} />
+          </label>
+          {!previewAsReader && (
+            <button
+              type="button"
+              onClick={() => onNavigate({ kind: 'admin' })}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
+              style={{ backgroundColor: palette.heroInk, color: palette.heroFill }}
+            >
+              Buka Admin Studio & Impor CSV
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-3xl border p-5 space-y-4" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="font-semibold text-sm">Akun Google</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {isSignedIn ? userEmail || 'Terhubung' : isFirebaseConfigured ? 'Belum masuk' : 'Menunggu konfigurasi env Firebase di Vercel'}
+            </p>
+          </div>
+          {isSignedIn ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <LogOut size={14} /> Keluar
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={!isFirebaseConfigured}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-40"
+              style={{ backgroundColor: accent, color: onAccent }}
+            >
+              <LogIn size={14} /> Masuk Google
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onSync}
+          disabled={!isSignedIn || isSyncing}
+          className="w-full py-2.5 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
+          style={{ borderColor: 'var(--border)', color: accent }}
+        >
+          <RefreshCw size={15} className={isSyncing ? 'animate-spin' : ''} />
+          {isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Data dari Firebase'}
+        </button>
+
+        <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+          <span className="text-sm font-medium inline-flex items-center gap-2">
+            {darkTheme ? <Moon size={16} /> : <Sun size={16} />} Mode Gelap Sanctuary
+          </span>
+          <input type="checkbox" checked={darkTheme} onChange={(e) => onDarkThemeChange(e.target.checked)} />
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold mb-2">Warna Liturgi</p>
+          <div className="flex flex-wrap gap-1.5">
+            {['AUTO', 'PUTIH', 'HIJAU', 'UNGU', 'MERAH', 'MERAH_MUDA'].map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onColorOverrideChange(code)}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer"
+                style={{
+                  backgroundColor: colorOverride === code ? accent : 'transparent',
+                  borderColor: colorOverride === code ? accent : 'var(--border)',
+                  color: colorOverride === code ? onAccent : 'var(--text)',
+                }}
+              >
+                {code === 'AUTO' ? 'Otomatis' : LITURGICAL_PALETTES[code as keyof typeof LITURGICAL_PALETTES].labelId}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export type { Prayer, WorshipStep, MagisteriumDoc, Hymn, AppConfig };
