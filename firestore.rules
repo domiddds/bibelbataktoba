@@ -1,0 +1,385 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+          'email' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'd4stkr@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidLiturgicalColor(color) {
+      return color in ['PUTIH', 'HIJAU', 'UNGU', 'MERAH', 'MERAH_MUDA'];
+    }
+
+    // Schema validators
+    function isValidSheetSource(data) {
+      return data.keys().hasAll(['name', 'targetType', 'csvUrl', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'targetType', 'subCategory', 'csvUrl', 'rowCount', 'lastStatus', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.targetType in ['BIBLE_BOOK', 'DAILY_READINGS', 'SAINTS', 'PRAYERS', 'WORSHIP_GUIDES', 'MAGISTERIUM', 'HYMNBOOK', 'ANNOUNCEMENTS'] &&
+        isValidOptionalString(data, 'subCategory', 64) &&
+        data.csvUrl is string && data.csvUrl.size() >= 8 && data.csvUrl.size() <= 1000 &&
+        data.csvUrl.matches('^https://.*') &&
+        (!('rowCount' in data) || (data.rowCount is int && data.rowCount >= 0 && data.rowCount <= 50000)) &&
+        isValidOptionalString(data, 'lastStatus', 240) &&
+        (!('lastSyncedAt' in data) || isValidPastOrNowTimestamp(data.lastSyncedAt)) &&
+        isValidPastOrNowTimestamp(data.updatedAt) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidBibleBook(data) {
+      return data.keys().hasAll(['code', 'testament', 'orderIndex', 'chapterCount', 'nameId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'testament', 'orderIndex', 'chapterCount', 'nameBt', 'nameId', 'nameEn', 'nameLa', 'published', 'updatedAt']) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 20 &&
+        data.testament in ['OT', 'DEUTERO', 'NT'] &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200 &&
+        data.chapterCount is int && data.chapterCount >= 1 && data.chapterCount <= 200 &&
+        data.nameId is string && data.nameId.size() >= 1 && data.nameId.size() <= 100 &&
+        isValidOptionalString(data, 'nameBt', 100) &&
+        isValidOptionalString(data, 'nameEn', 100) &&
+        isValidOptionalString(data, 'nameLa', 100) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidBibleVerse(data) {
+      return data.keys().hasAll(['bookCode', 'chapter', 'verse', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['bookCode', 'chapter', 'verse', 'heading', 'textBt', 'textId', 'textEn', 'textLa', 'published', 'updatedAt']) &&
+        data.bookCode is string && data.bookCode.size() >= 1 && data.bookCode.size() <= 20 &&
+        data.chapter is int && data.chapter >= 1 && data.chapter <= 200 &&
+        data.verse is int && data.verse >= 1 && data.verse <= 250 &&
+        isValidOptionalString(data, 'heading', 240) &&
+        isValidOptionalString(data, 'textBt', 4000) &&
+        isValidOptionalString(data, 'textId', 4000) &&
+        isValidOptionalString(data, 'textEn', 4000) &&
+        isValidOptionalString(data, 'textLa', 4000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidDailyReading(data) {
+      return data.keys().hasAll(['dateKey', 'sundayCycle', 'weekdayCycle', 'color', 'titleId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'dateKey', 'sundayCycle', 'weekdayCycle', 'season', 'color', 'rank',
+          'titleBt', 'titleId', 'titleEn', 'titleLa', 'explanation',
+          'firstRef', 'firstText', 'psalmRef', 'psalmText',
+          'secondRef', 'secondText', 'gospelRef', 'gospelText',
+          'published', 'updatedAt'
+        ]) &&
+        data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 40 &&
+        data.sundayCycle in ['A', 'B', 'C', 'ALL'] &&
+        data.weekdayCycle in ['I', 'II', 'ALL'] &&
+        isValidOptionalString(data, 'season', 80) &&
+        isValidLiturgicalColor(data.color) &&
+        isValidOptionalString(data, 'rank', 80) &&
+        data.titleId is string && data.titleId.size() >= 1 && data.titleId.size() <= 200 &&
+        isValidOptionalString(data, 'titleBt', 200) &&
+        isValidOptionalString(data, 'titleEn', 200) &&
+        isValidOptionalString(data, 'titleLa', 200) &&
+        isValidOptionalString(data, 'explanation', 4000) &&
+        isValidOptionalString(data, 'firstRef', 120) &&
+        isValidOptionalString(data, 'firstText', 12000) &&
+        isValidOptionalString(data, 'psalmRef', 120) &&
+        isValidOptionalString(data, 'psalmText', 8000) &&
+        isValidOptionalString(data, 'secondRef', 120) &&
+        isValidOptionalString(data, 'secondText', 12000) &&
+        isValidOptionalString(data, 'gospelRef', 120) &&
+        isValidOptionalString(data, 'gospelText', 12000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidSaint(data) {
+      return data.keys().hasAll(['month', 'day', 'color', 'nameId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['month', 'day', 'rank', 'color', 'nameBt', 'nameId', 'nameEn', 'nameLa', 'bioBt', 'bioId', 'bioEn', 'bioLa', 'patronage', 'published', 'updatedAt']) &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.day is int && data.day >= 1 && data.day <= 31 &&
+        isValidOptionalString(data, 'rank', 80) &&
+        isValidLiturgicalColor(data.color) &&
+        data.nameId is string && data.nameId.size() >= 1 && data.nameId.size() <= 160 &&
+        isValidOptionalString(data, 'nameBt', 160) &&
+        isValidOptionalString(data, 'nameEn', 160) &&
+        isValidOptionalString(data, 'nameLa', 160) &&
+        isValidOptionalString(data, 'bioBt', 6000) &&
+        isValidOptionalString(data, 'bioId', 6000) &&
+        isValidOptionalString(data, 'bioEn', 6000) &&
+        isValidOptionalString(data, 'bioLa', 6000) &&
+        isValidOptionalString(data, 'patronage', 240) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidPrayer(data) {
+      return data.keys().hasAll(['prayerType', 'dayOrOrder', 'titleId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['prayerType', 'dayOrOrder', 'timeHint', 'titleBt', 'titleId', 'titleEn', 'titleLa', 'bodyBt', 'bodyId', 'bodyEn', 'bodyLa', 'published', 'updatedAt']) &&
+        data.prayerType in ['KUMPULAN_DOA', 'ANGELUS', 'REGINA_CAELI', 'ROSARY', 'NOVENA'] &&
+        data.dayOrOrder is int && data.dayOrOrder >= 0 && data.dayOrOrder <= 500 &&
+        isValidOptionalString(data, 'timeHint', 80) &&
+        data.titleId is string && data.titleId.size() >= 1 && data.titleId.size() <= 200 &&
+        isValidOptionalString(data, 'titleBt', 200) &&
+        isValidOptionalString(data, 'titleEn', 200) &&
+        isValidOptionalString(data, 'titleLa', 200) &&
+        isValidOptionalString(data, 'bodyBt', 12000) &&
+        isValidOptionalString(data, 'bodyId', 12000) &&
+        isValidOptionalString(data, 'bodyEn', 12000) &&
+        isValidOptionalString(data, 'bodyLa', 12000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidWorshipStep(data) {
+      return data.keys().hasAll(['guideType', 'stepOrder', 'part', 'role', 'posture', 'titleId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['guideType', 'stepOrder', 'part', 'role', 'posture', 'titleBt', 'titleId', 'titleEn', 'titleLa', 'bodyBt', 'bodyId', 'bodyEn', 'bodyLa', 'published', 'updatedAt']) &&
+        data.guideType in ['EUKARISTI', 'LITURGI_SABDA', 'TEKS_MISA'] &&
+        data.stepOrder is int && data.stepOrder >= 0 && data.stepOrder <= 1000 &&
+        data.part is string && data.part.size() >= 1 && data.part.size() <= 120 &&
+        data.role in ['PRIEST', 'LEADER', 'PEOPLE', 'ALL', 'DEACON'] &&
+        data.posture in ['STAND', 'SIT', 'KNEEL', 'NONE'] &&
+        data.titleId is string && data.titleId.size() >= 1 && data.titleId.size() <= 200 &&
+        isValidOptionalString(data, 'titleBt', 200) &&
+        isValidOptionalString(data, 'titleEn', 200) &&
+        isValidOptionalString(data, 'titleLa', 200) &&
+        isValidOptionalString(data, 'bodyBt', 12000) &&
+        isValidOptionalString(data, 'bodyId', 12000) &&
+        isValidOptionalString(data, 'bodyEn', 12000) &&
+        isValidOptionalString(data, 'bodyLa', 12000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidMagisteriumDoc(data) {
+      return data.keys().hasAll(['munus', 'category', 'docCode', 'numberLabel', 'orderIndex', 'titleId', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['munus', 'category', 'docCode', 'numberLabel', 'orderIndex', 'section', 'titleBt', 'titleId', 'titleEn', 'titleLa', 'bodyBt', 'bodyId', 'bodyEn', 'bodyLa', 'published', 'updatedAt']) &&
+        data.munus in ['DOCENDI', 'REGENDI', 'SANCTIFICANDI'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.docCode is string && data.docCode.size() >= 1 && data.docCode.size() <= 40 &&
+        data.numberLabel is string && data.numberLabel.size() >= 1 && data.numberLabel.size() <= 40 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 50000 &&
+        isValidOptionalString(data, 'section', 160) &&
+        data.titleId is string && data.titleId.size() >= 1 && data.titleId.size() <= 200 &&
+        isValidOptionalString(data, 'titleBt', 200) &&
+        isValidOptionalString(data, 'titleEn', 200) &&
+        isValidOptionalString(data, 'titleLa', 200) &&
+        isValidOptionalString(data, 'bodyBt', 12000) &&
+        isValidOptionalString(data, 'bodyId', 12000) &&
+        isValidOptionalString(data, 'bodyEn', 12000) &&
+        isValidOptionalString(data, 'bodyLa', 12000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidHymn(data) {
+      return data.keys().hasAll(['book', 'number', 'orderIndex', 'title', 'verses', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['book', 'number', 'orderIndex', 'category', 'title', 'refrain', 'verses', 'languageCode', 'notes', 'published', 'updatedAt']) &&
+        data.book in ['PUJI_SYUKUR', 'MADAH_BAKTI', 'BETK'] &&
+        data.number is string && data.number.size() >= 1 && data.number.size() <= 20 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000 &&
+        isValidOptionalString(data, 'category', 80) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidOptionalString(data, 'refrain', 3000) &&
+        data.verses is string && data.verses.size() >= 1 && data.verses.size() <= 16000 &&
+        isValidOptionalString(data, 'languageCode', 12) &&
+        isValidOptionalString(data, 'notes', 500) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['category', 'pinned', 'dateLabel', 'title', 'body', 'published', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['category', 'pinned', 'dateLabel', 'title', 'body', 'linkTarget', 'published', 'createdAt', 'updatedAt']) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.pinned is bool &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 8000 &&
+        isValidOptionalString(data, 'linkTarget', 200) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['developerTitle', 'offeringTitle', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['developerTitle', 'developerBody', 'contactInfo', 'offeringTitle', 'offeringBody', 'offeringDetails', 'published', 'updatedAt']) &&
+        data.developerTitle is string && data.developerTitle.size() >= 1 && data.developerTitle.size() <= 160 &&
+        isValidOptionalString(data, 'developerBody', 4000) &&
+        isValidOptionalString(data, 'contactInfo', 500) &&
+        data.offeringTitle is string && data.offeringTitle.size() >= 1 && data.offeringTitle.size() <= 160 &&
+        isValidOptionalString(data, 'offeringBody', 4000) &&
+        isValidOptionalString(data, 'offeringDetails', 2000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidFavorite(data, userId) {
+      return data.keys().hasAll(['userId', 'targetType', 'targetId', 'citation', 'snippet', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'targetType', 'targetId', 'citation', 'snippet', 'note', 'createdAt', 'updatedAt']) &&
+        data.userId == userId &&
+        data.targetType in ['VERSE', 'PRAYER', 'SAINT', 'MAGISTERIUM', 'HYMN', 'READING'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.citation is string && data.citation.size() >= 1 && data.citation.size() <= 200 &&
+        data.snippet is string && data.snippet.size() <= 2000 &&
+        isValidOptionalString(data, 'note', 1000) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidProgress(data, userId) {
+      return data.keys().hasAll(['userId', 'trackType', 'trackKey', 'currentStep', 'totalSteps', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'trackType', 'trackKey', 'currentStep', 'totalSteps', 'updatedAt']) &&
+        data.userId == userId &&
+        data.trackType in ['ROSARY', 'NOVENA'] &&
+        data.trackKey is string && data.trackKey.size() >= 1 && data.trackKey.size() <= 80 &&
+        data.currentStep is int && data.currentStep >= 0 && data.currentStep <= 500 &&
+        data.totalSteps is int && data.totalSteps >= 1 && data.totalSteps <= 500 &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    // Server-managed admin allowlist (never writable from client)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Admin-only Google Sheets CSV registry
+    match /sheet_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(sourceId) && isAdmin() && isValidSheetSource(incoming());
+      allow update: if isValidId(sourceId) && isAdmin() && isValidSheetSource(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(sourceId) && isAdmin();
+    }
+
+    // Published Catholic content collections
+    match /bible_books/{bookId} {
+      allow get: if isValidId(bookId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(bookId) && isAdmin() && isValidBibleBook(incoming());
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    match /bible_verses/{verseId} {
+      allow get: if isValidId(verseId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(verseId) && isAdmin() && isValidBibleVerse(incoming());
+      allow delete: if isValidId(verseId) && isAdmin();
+    }
+
+    match /daily_readings/{readingId} {
+      allow get: if isValidId(readingId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(readingId) && isAdmin() && isValidDailyReading(incoming());
+      allow delete: if isValidId(readingId) && isAdmin();
+    }
+
+    match /saints/{saintId} {
+      allow get: if isValidId(saintId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(saintId) && isAdmin() && isValidSaint(incoming());
+      allow delete: if isValidId(saintId) && isAdmin();
+    }
+
+    match /prayers/{prayerId} {
+      allow get: if isValidId(prayerId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(prayerId) && isAdmin() && isValidPrayer(incoming());
+      allow delete: if isValidId(prayerId) && isAdmin();
+    }
+
+    match /worship_steps/{stepId} {
+      allow get: if isValidId(stepId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(stepId) && isAdmin() && isValidWorshipStep(incoming());
+      allow delete: if isValidId(stepId) && isAdmin();
+    }
+
+    match /magisterium_docs/{docId} {
+      allow get: if isValidId(docId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(docId) && isAdmin() && isValidMagisteriumDoc(incoming());
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /hymns/{hymnId} {
+      allow get: if isValidId(hymnId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(hymnId) && isAdmin() && isValidHymn(incoming());
+      allow delete: if isValidId(hymnId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming());
+      allow update: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming());
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Strictly owner-isolated user subcollections
+    match /users/{userId}/favorites/{favId} {
+      allow get: if isValidId(favId) && isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isValidId(favId) && isOwner(userId) && isValidFavorite(incoming(), userId);
+      allow update: if isValidId(favId) && isOwner(userId) && isValidFavorite(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['citation', 'snippet', 'note', 'updatedAt']);
+      allow delete: if isValidId(favId) && isOwner(userId);
+    }
+
+    match /users/{userId}/progress/{progressId} {
+      allow get: if isValidId(progressId) && isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isValidId(progressId) && isOwner(userId) && isValidProgress(incoming(), userId);
+      allow update: if isValidId(progressId) && isOwner(userId) && isValidProgress(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentStep', 'totalSteps', 'updatedAt']);
+      allow delete: if isValidId(progressId) && isOwner(userId);
+    }
+  }
+}

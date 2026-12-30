@@ -1,0 +1,6 @@
+{
+  "name": "Bibel Katolik Hata Batak Toba",
+  "description": "Multilingual offline-first Catholic Bible, daily lectionary, prayerbook, Mass guide, hymnals (Puji Syukur, Madah Bakti, BETK), and Magisterium library with liturgical color theming and Google Sheets CSV sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

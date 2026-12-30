@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "SheetSource": {
+      "title": "SheetSource",
+      "description": "Published Google Sheets CSV source registry managed by Admin Studio.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Human-readable sheet label" },
+        "targetType": {
+          "type": "string",
+          "enum": ["BIBLE_BOOK", "DAILY_READINGS", "SAINTS", "PRAYERS", "WORSHIP_GUIDES", "MAGISTERIUM", "HYMNBOOK", "ANNOUNCEMENTS"]
+        },
+        "subCategory": { "type": "string", "description": "Optional book code or category filter" },
+        "csvUrl": { "type": "string", "description": "Published HTTPS Google Sheets CSV URL" },
+        "rowCount": { "type": "integer", "description": "Number of rows imported during last sync" },
+        "lastStatus": { "type": "string", "description": "Last sync status message" },
+        "lastSyncedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "targetType", "csvUrl", "createdAt", "updatedAt"]
+    },
+    "BibleBook": {
+      "title": "BibleBook",
+      "description": "Catholic 73-book canon metadata.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "testament": { "type": "string", "enum": ["OT", "DEUTERO", "NT"] },
+        "orderIndex": { "type": "integer" },
+        "chapterCount": { "type": "integer" },
+        "nameBt": { "type": "string" },
+        "nameId": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameLa": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "testament", "orderIndex", "chapterCount", "nameId", "published", "updatedAt"]
+    },
+    "BibleVerse": {
+      "title": "BibleVerse",
+      "description": "Multilingual Bible verse stored per book, chapter, and verse.",
+      "type": "object",
+      "properties": {
+        "bookCode": { "type": "string" },
+        "chapter": { "type": "integer" },
+        "verse": { "type": "integer" },
+        "heading": { "type": "string" },
+        "textBt": { "type": "string" },
+        "textId": { "type": "string" },
+        "textEn": { "type": "string" },
+        "textLa": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookCode", "chapter", "verse", "published", "updatedAt"]
+    },
+    "DailyReading": {
+      "title": "DailyReading",
+      "description": "Catholic liturgical daily reading mapped to A-B-C and I-II cycles.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "sundayCycle": { "type": "string", "enum": ["A", "B", "C", "ALL"] },
+        "weekdayCycle": { "type": "string", "enum": ["I", "II", "ALL"] },
+        "season": { "type": "string" },
+        "color": { "type": "string", "enum": ["PUTIH", "HIJAU", "UNGU", "MERAH", "MERAH_MUDA"] },
+        "rank": { "type": "string" },
+        "titleBt": { "type": "string" },
+        "titleId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleLa": { "type": "string" },
+        "explanation": { "type": "string" },
+        "firstRef": { "type": "string" },
+        "firstText": { "type": "string" },
+        "psalmRef": { "type": "string" },
+        "psalmText": { "type": "string" },
+        "secondRef": { "type": "string" },
+        "secondText": { "type": "string" },
+        "gospelRef": { "type": "string" },
+        "gospelText": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "sundayCycle", "weekdayCycle", "color", "titleId", "published", "updatedAt"]
+    },
+    "Saint": {
+      "title": "Saint",
+      "description": "Saint martyrology entry.",
+      "type": "object",
+      "properties": {
+        "month": { "type": "integer" },
+        "day": { "type": "integer" },
+        "rank": { "type": "string" },
+        "color": { "type": "string", "enum": ["PUTIH", "HIJAU", "UNGU", "MERAH", "MERAH_MUDA"] },
+        "nameBt": { "type": "string" },
+        "nameId": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameLa": { "type": "string" },
+        "bioBt": { "type": "string" },
+        "bioId": { "type": "string" },
+        "bioEn": { "type": "string" },
+        "bioLa": { "type": "string" },
+        "patronage": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["month", "day", "color", "nameId", "published", "updatedAt"]
+    },
+    "Prayer": {
+      "title": "Prayer",
+      "description": "Catholic prayer, rosary mystery, or novena entry.",
+      "type": "object",
+      "properties": {
+        "prayerType": { "type": "string", "enum": ["KUMPULAN_DOA", "ANGELUS", "REGINA_CAELI", "ROSARY", "NOVENA"] },
+        "dayOrOrder": { "type": "integer" },
+        "timeHint": { "type": "string" },
+        "titleBt": { "type": "string" },
+        "titleId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleLa": { "type": "string" },
+        "bodyBt": { "type": "string" },
+        "bodyId": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyLa": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prayerType", "dayOrOrder", "titleId", "published", "updatedAt"]
+    },
+    "WorshipStep": {
+      "title": "WorshipStep",
+      "description": "Ordered step for Ekaristi, Liturgi Sabda, or Teks Misa.",
+      "type": "object",
+      "properties": {
+        "guideType": { "type": "string", "enum": ["EUKARISTI", "LITURGI_SABDA", "TEKS_MISA"] },
+        "stepOrder": { "type": "integer" },
+        "part": { "type": "string" },
+        "role": { "type": "string", "enum": ["PRIEST", "LEADER", "PEOPLE", "ALL", "DEACON"] },
+        "posture": { "type": "string", "enum": ["STAND", "SIT", "KNEEL", "NONE"] },
+        "titleBt": { "type": "string" },
+        "titleId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleLa": { "type": "string" },
+        "bodyBt": { "type": "string" },
+        "bodyId": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyLa": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guideType", "stepOrder", "part", "role", "posture", "titleId", "published", "updatedAt"]
+    },
+    "MagisteriumDoc": {
+      "title": "MagisteriumDoc",
+      "description": "Church document organized under tria munera (Docendi, Regendi, Sanctificandi).",
+      "type": "object",
+      "properties": {
+        "munus": { "type": "string", "enum": ["DOCENDI", "REGENDI", "SANCTIFICANDI"] },
+        "category": { "type": "string" },
+        "docCode": { "type": "string" },
+        "numberLabel": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "section": { "type": "string" },
+        "titleBt": { "type": "string" },
+        "titleId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleLa": { "type": "string" },
+        "bodyBt": { "type": "string" },
+        "bodyId": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyLa": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["munus", "category", "docCode", "numberLabel", "orderIndex", "titleId", "published", "updatedAt"]
+    },
+    "Hymn": {
+      "title": "Hymn",
+      "description": "Catholic hymnal song from Puji Syukur, Madah Bakti, or BETK.",
+      "type": "object",
+      "properties": {
+        "book": { "type": "string", "enum": ["PUJI_SYUKUR", "MADAH_BAKTI", "BETK"] },
+        "number": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "refrain": { "type": "string" },
+        "verses": { "type": "string" },
+        "languageCode": { "type": "string" },
+        "notes": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["book", "number", "orderIndex", "title", "verses", "published", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Parish and app announcements managed by Admin.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "dateLabel": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "linkTarget": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "pinned", "dateLabel", "title", "body", "published", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Public editable developer profile and Persembahan Kasih stewardship info.",
+      "type": "object",
+      "properties": {
+        "developerTitle": { "type": "string" },
+        "developerBody": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "offeringTitle": { "type": "string" },
+        "offeringBody": { "type": "string" },
+        "offeringDetails": { "type": "string" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerTitle", "offeringTitle", "published", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Owner-isolated saved favorite verse, prayer, hymn, saint, or Magisterium entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["VERSE", "PRAYER", "SAINT", "MAGISTERIUM", "HYMN", "READING"] },
+        "targetId": { "type": "string" },
+        "citation": { "type": "string" },
+        "snippet": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetType", "targetId", "citation", "snippet", "createdAt", "updatedAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Owner-isolated Rosary/Novena prayer tracker state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trackType": { "type": "string", "enum": ["ROSARY", "NOVENA"] },
+        "trackKey": { "type": "string" },
+        "currentStep": { "type": "integer" },
+        "totalSteps": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trackType", "trackKey", "currentStep", "totalSteps", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": { "schema": "SheetSource", "description": "Server-managed admin UID registry." },
+    "/sheet_sources/{sourceId}": { "schema": "SheetSource", "description": "Published Google Sheets CSV source registry (admin only)." },
+    "/bible_books/{bookId}": { "schema": "BibleBook", "description": "Catholic 73-book metadata." },
+    "/bible_verses/{verseId}": { "schema": "BibleVerse", "description": "Multilingual Bible verses." },
+    "/daily_readings/{readingId}": { "schema": "DailyReading", "description": "Lectionary daily readings." },
+    "/saints/{saintId}": { "schema": "Saint", "description": "Saint martyrology entries." },
+    "/prayers/{prayerId}": { "schema": "Prayer", "description": "Prayers, rosary, novenas." },
+    "/worship_steps/{stepId}": { "schema": "WorshipStep", "description": "Mass & Liturgi Sabda steps." },
+    "/magisterium_docs/{docId}": { "schema": "MagisteriumDoc", "description": "Magisterium tria munera docs." },
+    "/hymns/{hymnId}": { "schema": "Hymn", "description": "Puji Syukur, Madah Bakti, BETK hymnals." },
+    "/announcements/{announcementId}": { "schema": "Announcement", "description": "Community announcements." },
+    "/app_config/{configId}": { "schema": "AppConfig", "description": "Editable app info and Persembahan Kasih." },
+    "/users/{userId}/favorites/{favId}": { "schema": "UserFavorite", "description": "Per-user saved favorites." },
+    "/users/{userId}/progress/{progressId}": { "schema": "UserProgress", "description": "Per-user Rosary & Novena progress." }
+  }
+}
