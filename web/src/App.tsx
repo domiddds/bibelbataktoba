@@ -314,11 +314,14 @@ export function App() {
           {route.kind === 'kalender' && (
             <KalenderView
               selectedDay={selectedDay}
+              readings={readings}
+              saints={saints}
+              language={language}
               onSelectDate={(y, m, d) => setSelectedDay(liturgicalInfoFor(y, m, d))}
-              onGoBeranda={() => navigate({ kind: 'beranda' })}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
+              onToast={showToast}
             />
           )}
 

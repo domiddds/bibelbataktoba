@@ -90,7 +90,7 @@ fun FloatingSanctuaryFooter(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -100,7 +100,7 @@ fun FloatingSanctuaryFooter(
                     selected = activeTab == FooterTab.BERANDA,
                     tag = "footer_beranda",
                     onClick = { onSelectTab(FooterTab.BERANDA) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.92f)
                 )
                 FooterPillItem(
                     label = "Alkitab",
@@ -108,15 +108,23 @@ fun FloatingSanctuaryFooter(
                     selected = activeTab == FooterTab.ALKITAB,
                     tag = "footer_alkitab",
                     onClick = { onSelectTab(FooterTab.ALKITAB) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.84f)
                 )
                 FooterPillItem(
-                    label = "Perayaan Ibadah",
+                    label = "Kalender Liturgi",
+                    icon = Icons.Rounded.CalendarMonth,
+                    selected = activeTab == FooterTab.KALENDER_LITURGI,
+                    tag = "footer_kalender_liturgi",
+                    onClick = { onSelectTab(FooterTab.KALENDER_LITURGI) },
+                    modifier = Modifier.weight(1.38f)
+                )
+                FooterPillItem(
+                    label = "Ibadah",
                     icon = Icons.Rounded.Church,
                     selected = activeTab == FooterTab.PERAYAAN_IBADAH,
                     tag = "footer_perayaan_ibadah",
                     onClick = { onSelectTab(FooterTab.PERAYAAN_IBADAH) },
-                    modifier = Modifier.weight(1.25f)
+                    modifier = Modifier.weight(0.86f)
                 )
             }
         }
@@ -143,7 +151,7 @@ private fun FooterPillItem(
             .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 4.dp)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
             .testTag(tag)
     ) {
         Icon(
@@ -157,15 +165,16 @@ private fun FooterPillItem(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(if (selected) activeTint else Color.Transparent)
-                .padding(horizontal = if (selected) 11.dp else 4.dp, vertical = 2.dp),
+                .padding(horizontal = if (selected) 8.dp else 2.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
                 fontFamily = InterFontFamily,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 color = if (selected) extra.onActiveAccent else inactiveTint
             )

@@ -70,6 +70,8 @@ class ContentRepository(
             dao.upsertHymns(StarterSeedData.hymns)
             dao.upsertAnnouncements(StarterSeedData.announcements)
             dao.upsertAppConfig(StarterSeedData.appConfig)
+        } else if (dao.countReadings() < StarterSeedData.dailyReadings.size) {
+            dao.upsertReadings(StarterSeedData.dailyReadings)
         }
     }
 

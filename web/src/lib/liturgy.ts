@@ -43,15 +43,15 @@ export const LITURGICAL_PALETTES: Record<LiturgicalColorCode, LiturgicalPalette>
     labelBt: 'Rata',
     labelEn: 'Green',
     labelLa: 'Viridis',
-    heroFill: '#CBE0CE',
-    heroInk: '#122719',
-    heroInkMuted: '#33523D',
-    heroAccentDot: '#225433',
-    accentOnDark: '#A7D1B0',
-    onAccentOnDark: '#102416',
-    accentOnLight: '#2B5B3F',
+    heroFill: '#235238',
+    heroInk: '#F6FBF7',
+    heroInkMuted: '#CDE3D4',
+    heroAccentDot: '#E0F0E4',
+    accentOnDark: '#8FD1A2',
+    onAccentOnDark: '#0F2617',
+    accentOnLight: '#235238',
     onAccentOnLight: '#FFFFFF',
-    calendarDot: '#69A878',
+    calendarDot: '#5FB075',
     meaningId:
       'Lambang pengharapan, pertumbuhan rohani, dan kesetiaan hidup sehari-hari bersama Kristus selama Masa Biasa.',
   },
@@ -61,15 +61,15 @@ export const LITURGICAL_PALETTES: Record<LiturgicalColorCode, LiturgicalPalette>
     labelBt: 'Rara Tua',
     labelEn: 'Violet',
     labelLa: 'Violaceus',
-    heroFill: '#DFCFE8',
-    heroInk: '#26132D',
-    heroInkMuted: '#4E355A',
-    heroAccentDot: '#5D346E',
-    accentOnDark: '#CFAEE0',
+    heroFill: '#523061',
+    heroInk: '#FAF5FC',
+    heroInkMuted: '#E0D0E8',
+    heroAccentDot: '#EDDFF5',
+    accentOnDark: '#D2AEE3',
     onAccentOnDark: '#25122D',
-    accentOnLight: '#5B3566',
+    accentOnLight: '#523061',
     onAccentOnLight: '#FFFFFF',
-    calendarDot: '#9F73B3',
+    calendarDot: '#A473BA',
     meaningId:
       'Lambang pertobatan, matiraga, penantian penuh harapan, dan doa yang mendalam pada Masa Adven serta Masa Prapaskah.',
   },
@@ -79,15 +79,15 @@ export const LITURGICAL_PALETTES: Record<LiturgicalColorCode, LiturgicalPalette>
     labelBt: 'Rara',
     labelEn: 'Red',
     labelLa: 'Ruber',
-    heroFill: '#EED0CE',
-    heroInk: '#321012',
-    heroInkMuted: '#633134',
-    heroAccentDot: '#8C242B',
-    accentOnDark: '#E89A9A',
-    onAccentOnDark: '#311012',
-    accentOnLight: '#8C242B',
+    heroFill: '#8F2323',
+    heroInk: '#FFFFFF',
+    heroInkMuted: '#F4D4D4',
+    heroAccentDot: '#FFFFFF',
+    accentOnDark: '#EA8F8F',
+    onAccentOnDark: '#330F0F',
+    accentOnLight: '#8F2323',
     onAccentOnLight: '#FFFFFF',
-    calendarDot: '#D15B60',
+    calendarDot: '#D95858',
     meaningId:
       'Lambang api Roh Kudus dan darah kesaksian iman. Digunakan pada Minggu Palma, Jumat Agung, Pentakosta, dan peringatan para martir.',
   },
@@ -97,15 +97,15 @@ export const LITURGICAL_PALETTES: Record<LiturgicalColorCode, LiturgicalPalette>
     labelBt: 'Rara Muda',
     labelEn: 'Rose',
     labelLa: 'Rosaceus',
-    heroFill: '#F3D5E0',
-    heroInk: '#351522',
-    heroInkMuted: '#633749',
-    heroAccentDot: '#9A3E5F',
-    accentOnDark: '#E8A9BF',
+    heroFill: '#AD4E70',
+    heroInk: '#FFFFFF',
+    heroInkMuted: '#F8DCE6',
+    heroAccentDot: '#FFFFFF',
+    accentOnDark: '#EDA6C0',
     onAccentOnDark: '#331420',
-    accentOnLight: '#A44E6B',
+    accentOnLight: '#9C4363',
     onAccentOnLight: '#FFFFFF',
-    calendarDot: '#D97D9B',
+    calendarDot: '#E07D9E',
     meaningId:
       'Lambang sukacita di tengah penantian dan pertobatan, khusus dikenakan pada Minggu Adven III (Gaudete) dan Minggu Prapaskah IV (Laetare).',
   },
@@ -150,9 +150,13 @@ export interface LiturgicalDayInfo {
   colorCode: LiturgicalColorCode;
   isEasterSeason: boolean;
   explanation: string;
+  shortDayId: string;
+  feastArtUrl: string;
+  romanCelebrationId: string;
 }
 
 const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const SHORT_DAYS = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
 const MONTHS = [
   '',
   'Januari',
@@ -283,6 +287,15 @@ export function liturgicalInfoFor(year: number, month: number, day: number): Lit
     [season, title, rank, color] = ['Masa Paskah', `Pekan Paskah ke-${week}`, dow === 0 ? 'Minggu' : 'Feria', 'PUTIH'];
   }
 
+  const romanCelebrationId = romanEntry(month, day, title, color);
+  const isChristmasSeason = (month === 12 && day >= 24) || (month === 1 && day <= 12);
+  const feastArtUrl =
+    color === 'MERAH' || romanCelebrationId.toLowerCase().includes('martir')
+      ? '/images/img_feast_martyr.jpg'
+      : isChristmasSeason
+        ? '/images/img_feast_nativity.jpg'
+        : '/images/img_feast_saint_default.jpg';
+
   return {
     dateKey: key,
     formattedDateId,
@@ -297,7 +310,38 @@ export function liturgicalInfoFor(year: number, month: number, day: number): Lit
     colorCode: color,
     isEasterSeason,
     explanation: `${title} berada dalam ${season}. Tahun Liturgi Minggu: ${sundayCycle} · Siklus Harian: ${weekdayCycle}. ${LITURGICAL_PALETTES[color].meaningId}`,
+    shortDayId: SHORT_DAYS[dow],
+    feastArtUrl,
+    romanCelebrationId,
   };
+}
+
+function romanEntry(month: number, day: number, fallback: string, color: LiturgicalColorCode): string {
+  const map: Record<string, string> = {
+    '1-1': 'Santa Maria Bunda Allah',
+    '1-2': 'St. Basilius Agung & St. Gregorius dari Nazianze',
+    '1-6': 'Penampakan Tuhan (Epifani)',
+    '2-2': 'Pesta Yesus Dipersembahkan di Bait Allah',
+    '3-19': 'St. Yusuf, Suami Santa Perawan Maria',
+    '3-25': 'Kabar Sukacita',
+    '6-24': 'Kelahiran St. Yohanes Pembaptis',
+    '6-29': 'St. Petrus & St. Paulus, Rasul',
+    '7-22': 'St. Maria Magdalena',
+    '8-15': 'Santa Perawan Maria Diangkat ke Surga',
+    '9-14': 'Pesta Salib Suci',
+    '10-4': 'St. Fransiskus dari Assisi',
+    '11-1': 'Semua Orang Kudus',
+    '11-2': 'Arwah Semua Orang Beriman',
+    '12-8': 'Santa Perawan Maria Dikandung Tanpa Noda',
+    '12-25': 'Kelahiran Tuhan Kita Yesus Kristus',
+    '12-26': 'St. Stefanus, Martir Pertama',
+    '12-27': 'St. Yohanes, Rasul & Pengarang Injil',
+    '12-28': 'Kanak-Kanak Suci, Martir',
+    '12-29': 'St. Thomas Becket, Uskup & Martir',
+    '12-30': 'Hari Keenam dalam Oktaf Natal',
+    '12-31': 'St. Silvester I, Paus',
+  };
+  return map[`${month}-${day}`] || (color === 'MERAH' ? `${fallback} (Martir)` : fallback);
 }
 
 export function todayLiturgicalInfo(): LiturgicalDayInfo {

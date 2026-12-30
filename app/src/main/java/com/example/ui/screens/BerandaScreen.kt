@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -233,7 +235,59 @@ fun BerandaScreen(
                             color = extra.liturgical.heroInkMuted
                         )
                     }
-                    Spacer(Modifier.height(18.dp))
+
+                    // Saint, feast, or celebration of the day based on Calendarium Romanum
+                    val celebName = if (saint != null) {
+                        pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa)
+                    } else {
+                        liturgicalDay.romanCelebrationId.ifBlank { feastTitle }
+                    }
+                    val celebRank = saint?.rank?.takeIf { it.isNotBlank() } ?: liturgicalDay.rank
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = extra.liturgical.heroInk.copy(alpha = 0.08f),
+                        modifier = Modifier.fillMaxWidth().testTag("beranda_roman_celebration_row")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = feastDrawableResFor(liturgicalDay.feastArtKey)),
+                                contentDescription = celebName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, extra.liturgical.heroInk.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = celebRank.uppercase(),
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    color = extra.liturgical.heroInkMuted
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = celebName,
+                                    fontFamily = LoraFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = extra.liturgical.heroInk
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = "Lihat keterangan",
                         fontFamily = InterFontFamily,

@@ -18,7 +18,10 @@ data class LiturgicalDayInfo(
     val rank: String,
     val colorCode: String, // PUTIH, HIJAU, UNGU, MERAH, MERAH_MUDA
     val isEasterSeason: Boolean,
-    val explanation: String
+    val explanation: String,
+    val shortDayId: String = "MIN",
+    val feastArtKey: String = "SAINT", // NATIVITY, MARTYR, SAINT
+    val romanCelebrationId: String = ""
 )
 
 /**
@@ -186,6 +189,14 @@ object LiturgicalCalendarEngine {
             }
         }
 
+        val shortDays = arrayOf("", "MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB")
+        val romanCeleb = romanCalendarEntry(month, day, result.second, result.fourth)
+        val artKey = when {
+            result.fourth == "MERAH" || romanCeleb.contains("Martir", ignoreCase = true) -> "MARTYR"
+            isChristmas || (month == 12 && day >= 24) || (month == 1 && day <= 12) -> "NATIVITY"
+            else -> "SAINT"
+        }
+
         return LiturgicalDayInfo(
             dateKey = key,
             formattedDateId = formattedDate,
@@ -200,9 +211,85 @@ object LiturgicalCalendarEngine {
             rank = result.third,
             colorCode = result.fourth,
             isEasterSeason = isEasterSeason,
-            explanation = explanation
+            explanation = explanation,
+            shortDayId = shortDays[dow],
+            feastArtKey = artKey,
+            romanCelebrationId = romanCeleb
         )
     }
+
+    private fun romanCalendarEntry(month: Int, day: Int, fallbackTitle: String, color: String): String =
+        when (month to day) {
+            1 to 1 -> "Santa Maria Bunda Allah"
+            1 to 2 -> "St. Basilius Agung & St. Gregorius dari Nazianze"
+            1 to 3 -> "Nama Tersuci Yesus"
+            1 to 6 -> "Penampakan Tuhan (Epifani)"
+            1 to 17 -> "St. Antonius, Abas"
+            1 to 21 -> "St. Agnes, Perawan & Martir"
+            1 to 24 -> "St. Fransiskus de Sales, Uskup"
+            1 to 25 -> "Pertobatan St. Paulus, Rasul"
+            1 to 28 -> "St. Thomas Aquinas, Imam & Pujangga"
+            1 to 31 -> "St. Yohanes Bosco, Imam"
+            2 to 2 -> "Pesta Yesus Dipersembahkan di Bait Allah"
+            2 to 11 -> "Santa Perawan Maria dari Lourdes"
+            3 to 19 -> "St. Yusuf, Suami Santa Perawan Maria"
+            3 to 25 -> "Kabar Sukacita"
+            4 to 25 -> "St. Markus, Pengarang Injil"
+            4 to 29 -> "St. Katarina dari Siena"
+            5 to 1 -> "St. Yusuf Pekerja"
+            5 to 3 -> "St. Filipus & St. Yakobus, Rasul"
+            5 to 31 -> "Kunjungan Santa Perawan Maria"
+            6 to 13 -> "St. Antonius dari Padua"
+            6 to 24 -> "Kelahiran St. Yohanes Pembaptis"
+            6 to 29 -> "St. Petrus & St. Paulus, Rasul"
+            7 to 3 -> "St. Thomas, Rasul"
+            7 to 11 -> "St. Benediktus, Abas"
+            7 to 22 -> "St. Maria Magdalena"
+            7 to 25 -> "St. Yakobus, Rasul"
+            7 to 26 -> "St. Yoakim & St. Anna"
+            7 to 31 -> "St. Ignatius dari Loyola"
+            8 to 4 -> "St. Yohanes Maria Vianney"
+            8 to 6 -> "Transfigurasi Tuhan"
+            8 to 8 -> "St. Dominikus, Imam"
+            8 to 10 -> "St. Laurensius, Diakon & Martir"
+            8 to 11 -> "St. Klara, Perawan"
+            8 to 14 -> "St. Maksimilianus Maria Kolbe, Martir"
+            8 to 15 -> "Santa Perawan Maria Diangkat ke Surga"
+            8 to 20 -> "St. Bernardus, Abas & Pujangga"
+            8 to 27 -> "St. Monika"
+            8 to 28 -> "St. Agustinus, Uskup & Pujangga"
+            9 to 8 -> "Kelahiran Santa Perawan Maria"
+            9 to 14 -> "Pesta Salib Suci"
+            9 to 21 -> "St. Matius, Rasul & Pengarang Injil"
+            9 to 23 -> "St. Pio dari Pietrelcina"
+            9 to 29 -> "St. Mikael, Gabriel, dan Rafael"
+            9 to 30 -> "St. Hieronimus, Imam & Pujangga"
+            10 to 1 -> "St. Theresia dari Kanak-Kanak Yesus"
+            10 to 2 -> "Para Malaikat Pelindung"
+            10 to 4 -> "St. Fransiskus dari Assisi"
+            10 to 7 -> "Santa Perawan Maria Ratu Rosario"
+            10 to 15 -> "St. Teresa dari Avila"
+            10 to 18 -> "St. Lukas, Pengarang Injil"
+            11 to 1 -> "Semua Orang Kudus"
+            11 to 2 -> "Arwah Semua Orang Beriman"
+            11 to 9 -> "Pesta Pemberkatan Basilika Lateran"
+            11 to 22 -> "St. Sesilia, Perawan & Martir"
+            11 to 30 -> "St. Andreas, Rasul"
+            12 to 3 -> "St. Fransiskus Xaverius, Imam"
+            12 to 6 -> "St. Nikolaus, Uskup"
+            12 to 7 -> "St. Ambrosius, Uskup & Pujangga"
+            12 to 8 -> "Santa Perawan Maria Dikandung Tanpa Noda"
+            12 to 13 -> "St. Lusia, Perawan & Martir"
+            12 to 14 -> "St. Yohanes dari Salib"
+            12 to 25 -> "Kelahiran Tuhan Kita Yesus Kristus"
+            12 to 26 -> "St. Stefanus, Martir Pertama"
+            12 to 27 -> "St. Yohanes, Rasul & Pengarang Injil"
+            12 to 28 -> "Kanak-Kanak Suci, Martir"
+            12 to 29 -> "St. Thomas Becket, Uskup & Martir"
+            12 to 30 -> "Hari Keenam dalam Oktaf Natal"
+            12 to 31 -> "St. Silvester I, Paus"
+            else -> if (color == "MERAH") "$fallbackTitle (Martir)" else fallbackTitle
+        }
 
     private fun computeOrdinaryWeek(
         target: Calendar,

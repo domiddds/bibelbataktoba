@@ -162,6 +162,7 @@ private fun AuthenticatedAppShell(
     val activeFooterTab = when (currentRoute) {
         is AppRoute.Beranda -> FooterTab.BERANDA
         is AppRoute.Alkitab -> FooterTab.ALKITAB
+        is AppRoute.KalenderLiturgi -> FooterTab.KALENDER_LITURGI
         is AppRoute.PerayaanIbadah -> FooterTab.PERAYAAN_IBADAH
         else -> null
     }
@@ -245,6 +246,7 @@ private fun AuthenticatedAppShell(
 
                             is AppRoute.KalenderLiturgi -> KalenderLiturgiScreen(
                                 viewModel = viewModel,
+                                nestedScrollConnection = nestedScrollConnection,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onBack = { navigateTo(AppRoute.Beranda) },
                                 onGoBeranda = { navigateTo(AppRoute.Beranda) }

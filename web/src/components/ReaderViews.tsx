@@ -292,7 +292,29 @@ export const BerandaView: React.FC<BerandaProps> = ({
           <Palette size={15} style={{ color: palette.heroAccentDot }} />
           Warna liturgi {colorLabel}
         </p>
-        <div className="mt-4">
+
+        {/* Saint, feast, or celebration of the day based on Calendarium Romanum */}
+        <div
+          className="mt-4 rounded-2xl p-2.5 flex items-center gap-3"
+          style={{ backgroundColor: `${palette.heroInk}14` }}
+        >
+          <img
+            src={liturgicalDay.feastArtUrl}
+            alt={saint ? pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa) : liturgicalDay.romanCelebrationId}
+            className="w-14 h-14 rounded-xl object-cover shrink-0 border"
+            style={{ borderColor: `${palette.heroInk}38` }}
+          />
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: palette.heroInkMuted }}>
+              {saint?.rank || liturgicalDay.rank}
+            </p>
+            <p className="font-display font-bold text-sm sm:text-base leading-snug line-clamp-2">
+              {saint ? pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa) : liturgicalDay.romanCelebrationId || feastTitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5">
           <span className="text-sm font-medium underline underline-offset-4">Lihat keterangan</span>
         </div>
       </div>
@@ -766,92 +788,305 @@ export const SimpleCollectionView: React.FC<{
 
 export const KalenderView: React.FC<{
   selectedDay: LiturgicalDayInfo;
+  readings: DailyReading[];
+  saints: Saint[];
+  language: AppLanguage;
   onSelectDate: (y: number, m: number, d: number) => void;
-  onGoBeranda: () => void;
   palette: LiturgicalPalette;
   darkTheme: boolean;
   onOpenMenu: () => void;
-}> = ({ selectedDay, onSelectDate, onGoBeranda, palette, darkTheme, onOpenMenu }) => {
+  onToast: (m: string) => void;
+}> = ({ selectedDay, readings, saints, language, onSelectDate, palette, darkTheme, onOpenMenu, onToast }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const [ym, setYm] = useState({ year: selectedDay.year, month: selectedDay.month });
+  const [showMonthMenu, setShowMonthMenu] = useState(false);
+  const [activePopup, setActivePopup] = useState<{ title: string; ref: string; body: string; audio: boolean } | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const daysInMonth = new Date(ym.year, ym.month, 0).getDate();
-  const firstDow = new Date(ym.year, ym.month - 1, 1).getDay();
   const monthLabel = new Date(ym.year, ym.month - 1, 1).toLocaleDateString('id-ID', {
     month: 'long',
     year: 'numeric',
   });
+  const monthShortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  const dayReading = readings.find((r) => r.dateKey === selectedDay.dateKey) || null;
+  const daySaint = saints.find((s) => s.month === selectedDay.month && s.day === selectedDay.day) || null;
+  const feastTitle = dayReading
+    ? pickLocalized(language, dayReading.titleBt, dayReading.titleId, dayReading.titleEn, dayReading.titleLa)
+    : selectedDay.defaultTitleId;
+  const colorLabel =
+    language === 'bt'
+      ? palette.labelBt
+      : language === 'en'
+        ? palette.labelEn
+        : language === 'la'
+          ? palette.labelLa
+          : palette.labelId;
+
+  const acclamation = selectedDay.seasonNameId.toLowerCase().includes('prapaskah')
+    ? 'S: Terpujilah Kristus Tuhan, Raja mulia dan kekal.\nU: Terpujilah Kristus Tuhan, Raja mulia dan kekal.'
+    : 'S: Alleluya.\nU: Alleluya....';
+
+  const readingItems = dayReading
+    ? [
+        ...(dayReading.firstRef
+          ? [{ title: 'Bacaan I', ref: dayReading.firstRef, body: dayReading.firstText, audio: true }]
+          : []),
+        ...(dayReading.psalmRef
+          ? [{ title: 'Mazmur Tanggapan', ref: dayReading.psalmRef, body: dayReading.psalmText, audio: false }]
+          : []),
+        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false },
+        ...(dayReading.secondRef
+          ? [{ title: 'Bacaan II', ref: dayReading.secondRef, body: dayReading.secondText, audio: true }]
+          : []),
+        ...(dayReading.gospelRef
+          ? [{ title: 'Bacaan Injil', ref: dayReading.gospelRef, body: dayReading.gospelText, audio: true }]
+          : []),
+      ]
+    : [
+        {
+          title: 'Bacaan Harian',
+          ref: `Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`,
+          body: `Bacaan untuk ${selectedDay.formattedDateId} belum diimpor. Admin dapat menambahkannya lewat Admin Studio.`,
+          audio: false,
+        },
+        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false },
+      ];
+
+  const handleToggleAudio = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onToast('Audio browser tidak tersedia.');
+      return;
+    }
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    if (!dayReading) {
+      onToast('Bacaan audio belum tersedia untuk tanggal ini.');
+      return;
+    }
+    const text = [dayReading.firstText, dayReading.psalmText, dayReading.secondText, dayReading.gospelText]
+      .filter(Boolean)
+      .join(' ');
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = language === 'en' ? 'en-US' : language === 'la' ? 'it-IT' : 'id-ID';
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Kalender Liturgi" subtitle={`Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`} onOpenMenu={onOpenMenu} accent={accent} />
-
-      <div className="rounded-3xl border p-5 space-y-4" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
-        <div className="flex items-center justify-between">
+      <PageHeader
+        title="Kalender Liturgi"
+        subtitle={`Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`}
+        onOpenMenu={onOpenMenu}
+        accent={accent}
+        right={
           <button
             type="button"
-            onClick={() => setYm((p) => (p.month === 1 ? { year: p.year - 1, month: 12 } : { ...p, month: p.month - 1 }))}
-            className="px-3 py-1.5 rounded-xl border text-xs cursor-pointer"
-            style={{ borderColor: 'var(--border)' }}
+            onClick={() => shareText(feastTitle, `${feastTitle}\n${selectedDay.formattedDateId}\nWarna liturgi ${colorLabel}`, onToast)}
+            className="p-2.5 rounded-xl border cursor-pointer"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            aria-label="Bagikan"
           >
-            ← Sebelumnya
+            <Share2 size={17} />
           </button>
-          <span className="font-display font-bold text-lg capitalize">{monthLabel}</span>
-          <button
-            type="button"
-            onClick={() => setYm((p) => (p.month === 12 ? { year: p.year + 1, month: 1 } : { ...p, month: p.month + 1 }))}
-            className="px-3 py-1.5 rounded-xl border text-xs cursor-pointer"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            Berikutnya →
-          </button>
-        </div>
-        <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
-          {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => (
-            <div key={d} className="font-bold py-1 opacity-60">
-              {d}
-            </div>
-          ))}
-          {Array.from({ length: firstDow }).map((_, i) => (
-            <div key={`e_${i}`} />
-          ))}
-          {Array.from({ length: daysInMonth }).map((_, idx) => {
-            const d = idx + 1;
-            const info = liturgicalInfoFor(ym.year, ym.month, d);
-            const p = LITURGICAL_PALETTES[info.colorCode];
-            const active = info.dateKey === selectedDay.dateKey;
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => onSelectDate(ym.year, ym.month, d)}
-                className="aspect-square rounded-xl flex flex-col items-center justify-center gap-1 border transition cursor-pointer"
-                style={{
-                  borderColor: active ? accent : 'var(--border)',
-                  backgroundColor: active ? `${accent}22` : 'var(--bg)',
-                }}
-              >
-                <span className="font-semibold">{d}</span>
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.calendarDot }} />
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        }
+      />
 
-      <div className="rounded-3xl p-5 space-y-2" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
-        <p className="text-xs font-bold uppercase tracking-wider opacity-75">{selectedDay.rank}</p>
-        <h3 className="font-display font-bold text-xl">{selectedDay.defaultTitleId}</h3>
-        <p className="text-sm">{selectedDay.formattedDateId}</p>
-        <p className="text-xs opacity-80">{selectedDay.explanation}</p>
+      {/* Month dropdown & Hari ini pill */}
+      <div className="flex items-center justify-between gap-2 relative">
         <button
           type="button"
-          onClick={onGoBeranda}
-          className="mt-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-          style={{ backgroundColor: palette.heroInk, color: palette.heroFill }}
+          onClick={() => setShowMonthMenu((v) => !v)}
+          className="font-semibold text-lg inline-flex items-center gap-1.5 cursor-pointer capitalize"
         >
-          Tampilkan di Beranda
+          {monthLabel} <span className="text-xs opacity-75">▾</span>
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setYm({ year: today.getFullYear(), month: today.getMonth() + 1 });
+            onSelectDate(today.getFullYear(), today.getMonth() + 1, today.getDate());
+          }}
+          className="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+          style={{ backgroundColor: 'var(--text)', color: 'var(--bg)' }}
+        >
+          Hari ini
+        </button>
+
+        {showMonthMenu && (
+          <div
+            className="absolute top-10 left-0 z-30 rounded-2xl border p-3 w-64 shadow-2xl space-y-2"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between text-sm font-bold">
+              <button type="button" onClick={() => setYm((p) => ({ ...p, year: p.year - 1 }))} className="px-2 cursor-pointer">
+                ←
+              </button>
+              <span>{ym.year}</span>
+              <button type="button" onClick={() => setYm((p) => ({ ...p, year: p.year + 1 }))} className="px-2 cursor-pointer">
+                →
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {monthShortNames.map((mName, idx) => (
+                <button
+                  key={mName}
+                  type="button"
+                  onClick={() => {
+                    setYm((p) => ({ ...p, month: idx + 1 }));
+                    onSelectDate(ym.year, idx + 1, 1);
+                    setShowMonthMenu(false);
+                  }}
+                  className="py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: ym.month === idx + 1 ? accent : 'var(--bg)',
+                    color: ym.month === idx + 1 ? (darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight) : 'var(--text)',
+                  }}
+                >
+                  {mName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Horizontally scrollable date strip */}
+      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
+        {Array.from({ length: daysInMonth }).map((_, idx) => {
+          const d = idx + 1;
+          const info = liturgicalInfoFor(ym.year, ym.month, d);
+          const p = LITURGICAL_PALETTES[info.colorCode];
+          const isSelected = info.dateKey === selectedDay.dateKey;
+          const isToday = info.dateKey === todayKey;
+          return (
+            <button
+              key={info.dateKey}
+              type="button"
+              onClick={() => onSelectDate(info.year, info.month, info.day)}
+              className="w-12 h-[72px] shrink-0 rounded-2xl flex flex-col items-center justify-center gap-1 transition cursor-pointer"
+              style={{
+                backgroundColor: isSelected ? p.heroFill : 'transparent',
+                color: isSelected ? p.heroInk : isToday ? accent : 'var(--text)',
+                border: !isSelected && isToday ? `1.5px solid ${accent}AA` : '1.5px solid transparent',
+              }}
+            >
+              <span className="text-[10px] font-bold opacity-80">{info.shortDayId}</span>
+              <span className="text-lg font-bold leading-none">{info.day}</span>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isSelected ? p.heroAccentDot : p.calendarDot }} />
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Dynamic Hero Liturgical Card with Mulai baca | Dengarkan */}
+      <div className="rounded-[26px] overflow-hidden" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
+        <div className="p-6 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: palette.heroAccentDot }} />
+            <span className="text-xs font-bold uppercase tracking-[0.1em]" style={{ color: palette.heroInkMuted }}>
+              Kalender Liturgi
+            </span>
+          </div>
+          <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">{feastTitle}</h2>
+          <p className="text-sm">{selectedDay.formattedDateId}</p>
+          <p className="text-sm inline-flex items-center gap-2" style={{ color: palette.heroInkMuted }}>
+            <Palette size={15} style={{ color: palette.heroAccentDot }} />
+            Warna liturgi {colorLabel}
+          </p>
+          {daySaint && (
+            <p className="text-xs font-semibold opacity-90">Peringatan: {pickLocalized(language, daySaint.nameBt, daySaint.nameId, daySaint.nameEn, daySaint.nameLa)}</p>
+          )}
+        </div>
+        <div className="grid grid-cols-2 border-t divide-x" style={{ borderColor: `${palette.heroInk}33` }}>
+          <button
+            type="button"
+            onClick={() => readingItems[0] && setActivePopup(readingItems[0])}
+            className="py-3.5 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-80"
+            style={{ borderColor: `${palette.heroInk}33` }}
+          >
+            <Calendar size={16} /> Mulai baca
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleAudio}
+            className="py-3.5 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-80"
+            style={{ borderColor: `${palette.heroInk}33` }}
+          >
+            {speaking ? <Square size={15} /> : <Headphones size={16} />} {speaking ? 'Hentikan' : 'Dengarkan'}
+          </button>
+        </div>
+      </div>
+
+      {/* Bacaan Section */}
+      <h3 className="font-display font-bold text-xl pt-1">Bacaan</h3>
+      <div className="space-y-3">
+        {readingItems.map((item, idx) => (
+          <button
+            key={`${item.title}_${idx}`}
+            type="button"
+            onClick={() => setActivePopup(item)}
+            className="w-full text-left rounded-3xl border p-5 space-y-2 hover:opacity-90 transition cursor-pointer"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-bold text-base">{item.title}</p>
+                {item.ref && (
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {item.ref}
+                  </p>
+                )}
+              </div>
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--surface-elevated)' }}
+              >
+                <ChevronRight size={17} />
+              </span>
+            </div>
+            <p className="font-reading text-sm leading-relaxed line-clamp-2 whitespace-pre-line">{item.body}</p>
+            {item.audio && (
+              <p className="text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 pt-1" style={{ color: accent }}>
+                <Headphones size={13} /> Tersedia Versi Audio
+              </p>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {activePopup && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setActivePopup(null)}>
+          <div
+            className="w-full max-w-xl rounded-3xl border p-6 space-y-3 max-h-[85vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                  {activePopup.title}
+                </p>
+                {activePopup.ref && <h3 className="font-display font-bold text-2xl mt-0.5">{activePopup.ref}</h3>}
+              </div>
+              <button type="button" onClick={() => setActivePopup(null)} className="p-1.5 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <p className="font-reading text-[15px] leading-relaxed whitespace-pre-line">{activePopup.body}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

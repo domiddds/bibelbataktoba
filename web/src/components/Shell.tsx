@@ -207,10 +207,11 @@ export const FloatingFooter: React.FC<FooterProps> = ({
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
 
-  const tabs: { id: 'beranda' | 'alkitab' | 'perayaan'; label: string; icon: React.ReactNode; target: AppRoute }[] = [
+  const tabs: { id: 'beranda' | 'alkitab' | 'kalender' | 'perayaan'; label: string; icon: React.ReactNode; target: AppRoute }[] = [
     { id: 'beranda', label: 'Beranda', icon: <Home size={18} />, target: { kind: 'beranda' } },
     { id: 'alkitab', label: 'Alkitab', icon: <BookOpen size={18} />, target: { kind: 'alkitab' } },
-    { id: 'perayaan', label: 'Perayaan Ibadah', icon: <Church size={18} />, target: { kind: 'perayaan' } },
+    { id: 'kalender', label: 'Kalender Liturgi', icon: <Calendar size={18} />, target: { kind: 'kalender' } },
+    { id: 'perayaan', label: 'Ibadah', icon: <Church size={18} />, target: { kind: 'perayaan' } },
   ];
 
   const activeId =
@@ -218,9 +219,11 @@ export const FloatingFooter: React.FC<FooterProps> = ({
       ? 'beranda'
       : route.kind === 'alkitab'
         ? 'alkitab'
-        : route.kind === 'perayaan' || route.kind === 'doa' || route.kind === 'ibadat'
-          ? 'perayaan'
-          : null;
+        : route.kind === 'kalender'
+          ? 'kalender'
+          : route.kind === 'perayaan' || route.kind === 'doa' || route.kind === 'ibadat'
+            ? 'perayaan'
+            : null;
 
   return (
     <div

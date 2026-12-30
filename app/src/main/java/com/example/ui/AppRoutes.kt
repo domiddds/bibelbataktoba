@@ -44,5 +44,6 @@ sealed interface AppRoute {
 enum class FooterTab(val route: AppRoute) {
     BERANDA(AppRoute.Beranda),
     ALKITAB(AppRoute.Alkitab()),
+    KALENDER_LITURGI(AppRoute.KalenderLiturgi),
     PERAYAAN_IBADAH(AppRoute.PerayaanIbadah)
 }
