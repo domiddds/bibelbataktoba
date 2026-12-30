@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.data.local.HymnEntity
 import com.example.data.pickLocalized
 import com.example.ui.MainViewModel
@@ -46,6 +48,7 @@ fun MagisteriumScreen(
     val extra = LocalSanctuaryColors.current
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val allDocs by viewModel.magisteriumDocs.collectAsStateWithLifecycle()
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
     var selectedMunus by remember(initialMunus) { mutableStateOf(initialMunus) }
     var search by remember { mutableStateOf("") }
 
@@ -117,6 +120,7 @@ fun MagisteriumScreen(
                 val title = pickLocalized(prefs.language, doc.titleBt, doc.titleId, doc.titleEn, doc.titleLa)
                 val body = pickLocalized(prefs.language, doc.bodyBt, doc.bodyId, doc.bodyEn, doc.bodyLa)
                 val citation = "${doc.docCode} ${doc.numberLabel}"
+                val photoUrl = mediaByKey["mag:${doc.id}"].orEmpty()
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -124,6 +128,18 @@ fun MagisteriumScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
+                        if (photoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = photoUrl,
+                                contentDescription = title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(170.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,6 +189,7 @@ fun BukuLaguScreen(
 ) {
     val context = LocalContext.current
     val extra = LocalSanctuaryColors.current
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
     var selectedBook by remember(initialBook) { mutableStateOf(initialBook) }
     var search by remember { mutableStateOf("") }
     var selectedHymn by remember { mutableStateOf<HymnEntity?>(null) }
@@ -195,6 +212,7 @@ fun BukuLaguScreen(
         "MADAH_BAKTI" -> "Madah Bakti"
         else -> "BETK"
     }
+    val bookPhotoUrl = mediaByKey["book:$selectedBook"].orEmpty()
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
@@ -236,7 +254,21 @@ fun BukuLaguScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (bookPhotoUrl.isNotBlank()) {
+                item(key = "book_banner_$selectedBook") {
+                    AsyncImage(
+                        model = bookPhotoUrl,
+                        contentDescription = bookTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                }
+            }
             items(filtered, key = { it.id }) { hymn ->
+                val hymnPhoto = mediaByKey["hymn:${hymn.id}"].orEmpty()
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -244,20 +276,31 @@ fun BukuLaguScreen(
                     modifier = Modifier.fillMaxWidth().clickable { selectedHymn = hymn }
                 ) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(extra.activeAccent.copy(alpha = 0.14f))
-                        ) {
-                            Text(
-                                hymn.number,
-                                fontFamily = LoraFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = extra.activeAccent
+                        if (hymnPhoto.isNotBlank()) {
+                            AsyncImage(
+                                model = hymnPhoto,
+                                contentDescription = hymn.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                             )
+                        } else {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(extra.activeAccent.copy(alpha = 0.14f))
+                            ) {
+                                Text(
+                                    hymn.number,
+                                    fontFamily = LoraFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = extra.activeAccent
+                                )
+                            }
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -272,8 +315,21 @@ fun BukuLaguScreen(
     }
 
     selectedHymn?.let { h ->
+        val sheetPhoto = mediaByKey["hymn:${h.id}"].orEmpty()
         ModalBottomSheet(onDismissRequest = { selectedHymn = null }, containerColor = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).padding(bottom = 32.dp)) {
+                if (sheetPhoto.isNotBlank()) {
+                    AsyncImage(
+                        model = sheetPhoto,
+                        contentDescription = h.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 Text("$bookTitle No. ${h.number}", fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = extra.activeAccent)
                 Text(h.title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface)
                 if (h.refrain.isNotBlank()) {
@@ -317,6 +373,7 @@ fun PengumumanScreen(
 ) {
     val extra = LocalSanctuaryColors.current
     val items by viewModel.announcements.collectAsStateWithLifecycle()
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader("Pengumuman", "Informasi Liturgi & Aplikasi", onMenuClick = onOpenDrawer, onBackClick = onBack)
@@ -326,6 +383,7 @@ fun PengumumanScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(items, key = { it.id }) { ann ->
+                val annPhoto = mediaByKey["ann:${ann.id}"].orEmpty()
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -333,6 +391,18 @@ fun PengumumanScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
+                        if (annPhoto.isNotBlank()) {
+                            AsyncImage(
+                                model = annPhoto,
+                                contentDescription = ann.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(170.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (ann.pinned) {
                                 Icon(Icons.Rounded.PushPin, contentDescription = "Disematkan", tint = extra.activeAccent, modifier = Modifier.size(16.dp))

@@ -104,6 +104,8 @@ class ContentRepository(
     fun observeAnnouncements() = dao.observeAnnouncements()
     fun observeFavorites() = dao.observeFavorites()
     fun observeAppConfig() = dao.observeAppConfig()
+    fun observeMediaAssets() = dao.observeMediaAssets()
+    fun observeSheetCells() = dao.observeSheetCells()
 
     // Admin Sheet Sources stream (only attached when authenticated admin)
     fun observeSheetSources(): Flow<List<SheetSourceModel>> = flow {
@@ -228,6 +230,24 @@ class ContentRepository(
                 }
             }
 
+            val mediaAssets = db.collection("media_assets").whereEqualTo("published", true).get().await()
+                .toObjects(MediaAssetModel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            if (mediaAssets.isNotEmpty()) {
+                dao.upsertMediaAssets(mediaAssets.map {
+                    MediaAssetEntity(it.targetKey.ifBlank { it.id }, it.category, it.label, it.photoUrl, (it.updatedAt?.seconds ?: 0L) * 1000L)
+                })
+                syncedCount += mediaAssets.size
+            }
+
+            val cells = db.collection("sheet_cells").whereEqualTo("published", true).get().await()
+                .toObjects(SheetCellBindingModel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            if (cells.isNotEmpty()) {
+                dao.upsertSheetCells(cells.map {
+                    SheetCellBindingEntity(it.targetKey.ifBlank { it.id }, it.cellRef, it.gid, it.sheetUrl, it.label, it.resolvedValue, (it.updatedAt?.seconds ?: 0L) * 1000L)
+                })
+                syncedCount += cells.size
+            }
+
             val favs = db.collection("users").document(uid).collection("favorites").get().await()
                 .toObjects(FavoriteModel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             if (favs.isNotEmpty()) {
@@ -325,8 +345,9 @@ class ContentRepository(
         preview: CsvParsePreview
     ): Result<Int> = withContext(Dispatchers.IO) {
         val sourceId = sanitizeId("${targetType}_${name.lowercase(Locale.US)}")
+        val hasCloudAdmin = isCurrentUserAdmin()
         try {
-            requireUserId()
+            if (hasCloudAdmin) requireUserId()
             var count = 0
             when (targetType) {
                 "BIBLE_BOOK" -> {
@@ -580,39 +601,98 @@ class ContentRepository(
                     }
                     if (entities.isNotEmpty()) dao.upsertAnnouncements(entities)
                 }
+
+                "MEDIA_PHOTOS" -> {
+                    val entities = mutableListOf<MediaAssetEntity>()
+                    preview.rows.forEach { row ->
+                        val targetKey = row["target_key"].orEmpty().trim()
+                        val photoUrl = SheetCellEngine.validateHttpsImageUrl(row["photo_url"].orEmpty()) ?: return@forEach
+                        if (targetKey.isBlank() || photoUrl.isBlank()) return@forEach
+                        val category = normalizeMediaCategory(row["category"])
+                        val label = row["label"].orEmpty().ifBlank { targetKey }.take(200)
+                        val id = sanitizeId(targetKey)
+                        if (hasCloudAdmin && photoUrl.startsWith("https://")) {
+                            db.collection("media_assets").document(id).set(
+                                mapOf(
+                                    "targetKey" to targetKey.take(120),
+                                    "category" to category,
+                                    "label" to label,
+                                    "photoUrl" to photoUrl.take(1000),
+                                    "published" to true,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                        entities.add(MediaAssetEntity(targetKey.take(120), category, label, photoUrl.take(1000)))
+                        count++
+                    }
+                    if (entities.isNotEmpty()) dao.upsertMediaAssets(entities)
+                }
+
+                "SHEET_CELLS" -> {
+                    val entities = mutableListOf<SheetCellBindingEntity>()
+                    preview.rows.forEach { row ->
+                        val targetKey = row["target_key"].orEmpty().trim()
+                        val cellRef = row["cell_ref"].orEmpty().trim().uppercase()
+                        if (targetKey.isBlank() || cellRef.isBlank()) return@forEach
+                        val gid = row["gid"].orEmpty().trim().ifBlank { "0" }
+                        val label = row["label"].orEmpty().ifBlank { targetKey }.take(200)
+                        val resolved = row["value"].orEmpty().take(8000)
+                        val id = sanitizeId(targetKey)
+                        if (hasCloudAdmin) {
+                            db.collection("sheet_cells").document(id).set(
+                                mapOf(
+                                    "targetKey" to targetKey.take(120),
+                                    "cellRef" to cellRef.take(16),
+                                    "gid" to gid.take(24),
+                                    "sheetUrl" to SheetCellEngine.toCsvExportUrl(csvUrl, gid).take(1000),
+                                    "label" to label,
+                                    "resolvedValue" to resolved,
+                                    "published" to true,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                        entities.add(SheetCellBindingEntity(targetKey.take(120), cellRef.take(16), gid.take(24), csvUrl.take(1000), label, resolved))
+                        count++
+                    }
+                    if (entities.isNotEmpty()) dao.upsertSheetCells(entities)
+                }
             }
 
-            // Record sheet source registry
-            val sourceDoc = db.collection("sheet_sources").document(sourceId)
-            val existing = sourceDoc.get().await()
-            val statusMsg = "Berhasil sinkron $count baris"
-            if (existing.exists()) {
-                sourceDoc.update(
-                    mapOf(
-                        "name" to name.take(120),
-                        "targetType" to targetType,
-                        "subCategory" to subCategory.take(64),
-                        "csvUrl" to csvUrl.take(1000),
-                        "rowCount" to count.toLong(),
-                        "lastStatus" to statusMsg,
-                        "lastSyncedAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                sourceDoc.set(
-                    mapOf(
-                        "name" to name.take(120),
-                        "targetType" to targetType,
-                        "subCategory" to subCategory.take(64),
-                        "csvUrl" to csvUrl.take(1000),
-                        "rowCount" to count.toLong(),
-                        "lastStatus" to statusMsg,
-                        "lastSyncedAt" to FieldValue.serverTimestamp(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            // Record sheet source registry (cloud admin only)
+            if (hasCloudAdmin) {
+                val sourceDoc = db.collection("sheet_sources").document(sourceId)
+                val existing = sourceDoc.get().await()
+                val statusMsg = "Berhasil sinkron $count baris"
+                if (existing.exists()) {
+                    sourceDoc.update(
+                        mapOf(
+                            "name" to name.take(120),
+                            "targetType" to targetType,
+                            "subCategory" to subCategory.take(64),
+                            "csvUrl" to csvUrl.take(1000),
+                            "rowCount" to count.toLong(),
+                            "lastStatus" to statusMsg,
+                            "lastSyncedAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    sourceDoc.set(
+                        mapOf(
+                            "name" to name.take(120),
+                            "targetType" to targetType,
+                            "subCategory" to subCategory.take(64),
+                            "csvUrl" to csvUrl.take(1000),
+                            "rowCount" to count.toLong(),
+                            "lastStatus" to statusMsg,
+                            "lastSyncedAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
             Result.success(count)
         } catch (e: CancellationException) {
@@ -681,6 +761,177 @@ class ContentRepository(
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.WRITE, "app_config/public")
         Result.failure(e)
+    }
+
+    suspend fun saveMediaAsset(
+        targetKey: String,
+        category: String,
+        label: String,
+        photoUrl: String
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val cleanKey = targetKey.trim().take(120)
+        val validUrl = SheetCellEngine.validateHttpsImageUrl(photoUrl)
+            ?: return@withContext Result.failure(IllegalArgumentException("Gunakan URL https:// atau pilih foto lokal."))
+        if (cleanKey.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Kunci target foto wajib diisi."))
+        }
+        val normCat = normalizeMediaCategory(category)
+        try {
+            if (validUrl.isBlank()) {
+                dao.deleteMediaAsset(cleanKey)
+                if (isCurrentUserAdmin()) {
+                    db.collection("media_assets").document(sanitizeId(cleanKey)).delete().await()
+                }
+                return@withContext Result.success(false)
+            }
+            val entity = MediaAssetEntity(cleanKey, normCat, label.trim().ifBlank { cleanKey }.take(200), validUrl)
+            dao.upsertMediaAsset(entity)
+            val syncedCloud = isCurrentUserAdmin() && validUrl.startsWith("https://")
+            if (syncedCloud) {
+                db.collection("media_assets").document(sanitizeId(cleanKey)).set(
+                    mapOf(
+                        "targetKey" to cleanKey,
+                        "category" to normCat,
+                        "label" to entity.label,
+                        "photoUrl" to validUrl,
+                        "published" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(syncedCloud)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "media_assets/${sanitizeId(cleanKey)}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMediaAsset(targetKey: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            dao.deleteMediaAsset(targetKey)
+            if (isCurrentUserAdmin()) {
+                db.collection("media_assets").document(sanitizeId(targetKey)).delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "media_assets/${sanitizeId(targetKey)}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveSheetCellBinding(
+        targetKey: String,
+        cellRef: String,
+        gid: String,
+        sheetUrl: String,
+        label: String,
+        resolvedValue: String
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val cleanKey = targetKey.trim().take(120)
+        val cleanRef = cellRef.trim().uppercase().take(16)
+        val cleanGid = gid.trim().ifBlank { "0" }.take(24)
+        if (cleanKey.isBlank() || SheetCellEngine.parseCellRef(cleanRef) == null) {
+            return@withContext Result.failure(IllegalArgumentException("Format sel tidak valid (contoh: C45)."))
+        }
+        try {
+            val entity = SheetCellBindingEntity(
+                targetKey = cleanKey,
+                cellRef = cleanRef,
+                gid = cleanGid,
+                sheetUrl = sheetUrl.trim().take(1000),
+                label = label.trim().ifBlank { cleanKey }.take(200),
+                resolvedValue = resolvedValue.take(8000)
+            )
+            dao.upsertSheetCell(entity)
+            val syncedCloud = isCurrentUserAdmin()
+            if (syncedCloud) {
+                db.collection("sheet_cells").document(sanitizeId(cleanKey)).set(
+                    mapOf(
+                        "targetKey" to cleanKey,
+                        "cellRef" to cleanRef,
+                        "gid" to cleanGid,
+                        "sheetUrl" to entity.sheetUrl,
+                        "label" to entity.label,
+                        "resolvedValue" to entity.resolvedValue,
+                        "published" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(syncedCloud)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "sheet_cells/${sanitizeId(cleanKey)}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSheetCellBinding(targetKey: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            dao.deleteSheetCell(targetKey)
+            if (isCurrentUserAdmin()) {
+                db.collection("sheet_cells").document(sanitizeId(targetKey)).delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "sheet_cells/${sanitizeId(targetKey)}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshCellBindingsFromList(
+        bindings: List<SheetCellBindingEntity>,
+        defaultSheetUrl: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val grouped = bindings.groupBy { (it.sheetUrl.ifBlank { defaultSheetUrl }) to it.gid.ifBlank { "0" } }
+            var count = 0
+            val updatedEntities = mutableListOf<SheetCellBindingEntity>()
+            for ((urlAndGid, group) in grouped) {
+                val (url, gid) = urlAndGid
+                val grid = SheetCellEngine.fetchGrid(url, gid).getOrElse { return@withContext Result.failure(it) }
+                for (b in group) {
+                    val v = SheetCellEngine.lookupCell(grid, b.cellRef) ?: continue
+                    val next = b.copy(resolvedValue = v.take(8000), updatedAtMillis = System.currentTimeMillis())
+                    updatedEntities.add(next)
+                    if (isCurrentUserAdmin()) {
+                        db.collection("sheet_cells").document(sanitizeId(next.targetKey)).set(
+                            mapOf(
+                                "targetKey" to next.targetKey,
+                                "cellRef" to next.cellRef,
+                                "gid" to next.gid,
+                                "sheetUrl" to next.sheetUrl,
+                                "label" to next.label,
+                                "resolvedValue" to next.resolvedValue,
+                                "published" to true,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                    count++
+                }
+            }
+            if (updatedEntities.isNotEmpty()) {
+                dao.upsertSheetCells(updatedEntities)
+            }
+            Result.success(count)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun normalizeMediaCategory(raw: String?): String = when (raw?.uppercase()?.trim()) {
+        "CALENDAR_DAY", "READING", "HYMN_BOOK", "HYMN", "PRAYER", "MAGISTERIUM", "ANNOUNCEMENT", "WORSHIP", "BERANDA_BANNER" -> raw.uppercase().trim()
+        else -> "CALENDAR_DAY"
     }
 
     private fun normalizeColor(raw: String?): String = when (raw?.uppercase()?.trim()) {

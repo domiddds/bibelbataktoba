@@ -186,6 +186,24 @@ export interface FavoriteItem {
   snippet: string;
 }
 
+export interface MediaAsset {
+  id: string;
+  targetKey: string;
+  category: string;
+  label: string;
+  photoUrl: string;
+}
+
+export interface SheetCellBinding {
+  id: string;
+  targetKey: string;
+  sheetUrl: string;
+  gid: string;
+  cellRef: string;
+  label: string;
+  resolvedValue: string;
+}
+
 export type AppRoute =
   | { kind: 'beranda' }
   | { kind: 'alkitab'; testament?: 'OT' | 'DEUTERO' | 'NT'; bookCode?: string; chapter?: number }

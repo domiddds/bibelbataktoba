@@ -70,7 +70,16 @@ fun PengaturanScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SubScreenHeader("Pengaturan", user?.email ?: "Preferensi & Notifikasi", onMenuClick = onOpenDrawer, onBackClick = onBack)
+        SubScreenHeader(
+            "Pengaturan",
+            when {
+                viewModel.isCloudAdmin -> user?.email ?: "Admin Terverifikasi"
+                viewModel.isPreviewAdmin -> "Mode Admin Pratinjau (Lokal)"
+                else -> user?.email ?: "Preferensi & Notifikasi"
+            },
+            onMenuClick = onOpenDrawer,
+            onBackClick = onBack
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
@@ -85,8 +94,23 @@ fun PengaturanScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Akun Admin Terverifikasi", fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = extra.liturgical.heroInk)
-                            Text("Kelola tautan Google Spreadsheet CSV atau pratinjau tampilan sebagai pembaca biasa.", fontFamily = InterFontFamily, fontSize = 12.sp, color = extra.liturgical.heroInkMuted)
+                            Text(
+                                if (viewModel.isCloudAdmin) "Akun Admin Terverifikasi" else "Mode Admin Pratinjau (Lokal)",
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                color = extra.liturgical.heroInk
+                            )
+                            Text(
+                                if (viewModel.isCloudAdmin) {
+                                    "Kelola Google Spreadsheet (sel & CSV), foto tiap hari/bagian, atau pratinjau tampilan sebagai pembaca biasa."
+                                } else {
+                                    "Perubahan disimpan lokal di perangkat ini. Masuk dengan akun Google admin untuk menerbitkan ke cloud Firebase."
+                                },
+                                fontFamily = InterFontFamily,
+                                fontSize = 12.sp,
+                                color = extra.liturgical.heroInkMuted
+                            )
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -109,7 +133,7 @@ fun PengaturanScreen(
                                 ) {
                                     Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Buka Admin Studio & Impor CSV")
+                                    Text("Buka Admin Studio")
                                 }
                             }
                         }
@@ -277,7 +301,7 @@ fun PengaturanScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Keluar dari Akun Google")
+                    Text(if (viewModel.isPreviewAdmin && !viewModel.isCloudAdmin) "Keluar dari Mode Pratinjau" else "Keluar dari Akun Google")
                 }
             }
         }

@@ -3,7 +3,10 @@ import {
   CheckCircle2,
   Copy,
   FileUp,
+  Grid,
+  ImagePlus,
   Megaphone,
+  RefreshCw,
   Save,
   Shield,
   Trash2,
@@ -18,18 +21,30 @@ import {
 } from '../lib/csv';
 import {
   deleteAnnouncementCloud,
+  deleteMediaAssetCloud,
+  deleteSheetCellCloud,
   deleteSheetSourceCloud,
   importCsvToFirestore,
   loadSheetSources,
   publishAnnouncement,
   publishDailyReading,
   saveAppConfigCloud,
+  saveMediaAssetCloud,
+  saveSheetCellCloud,
 } from '../lib/repository';
+import {
+  DEFAULT_MASTER_SHEET_URL,
+  fetchGrid,
+  lookupCell,
+  PRESET_CELL_SLOTS,
+} from '../lib/sheets';
 import type { LiturgicalPalette } from '../lib/liturgy';
 import type {
   Announcement,
   AppConfig,
   LiturgicalColorCode,
+  MediaAsset,
+  SheetCellBinding,
   SheetSource,
 } from '../lib/types';
 
@@ -40,11 +55,24 @@ interface AdminPanelProps {
   darkTheme: boolean;
   announcements: Announcement[];
   appConfig: AppConfig;
+  mediaAssets: MediaAsset[];
+  sheetCells: SheetCellBinding[];
   onRefreshCloud: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'csv' | 'reading' | 'announcements' | 'config';
+type AdminTab = 'cells' | 'media' | 'csv' | 'reading' | 'announcements' | 'config';
+
+const PHOTO_CATEGORIES = [
+  { code: 'CALENDAR_DAY', label: 'Hari / Kalender', exampleKey: 'day:2026-12-29', hint: 'Format: day:YYYY-MM-DD' },
+  { code: 'READING', label: 'Bacaan', exampleKey: 'reading:2026-12-29:first', hint: 'Slot: first, psalm, second, gospel' },
+  { code: 'HYMN_BOOK', label: 'Buku Lagu', exampleKey: 'book:BETK', hint: 'book:PUJI_SYUKUR, book:MADAH_BAKTI, book:BETK' },
+  { code: 'HYMN', label: 'Lagu / Not', exampleKey: 'hymn:BETK_1', hint: 'Gunakan ID lagu (mis. BETK_1, PS_1)' },
+  { code: 'PRAYER', label: 'Doa', exampleKey: 'prayer:angelus', hint: 'Gunakan ID doa' },
+  { code: 'MAGISTERIUM', label: 'Magisterium', exampleKey: 'mag:CCC_1', hint: 'Gunakan ID dokumen Magisterium' },
+  { code: 'ANNOUNCEMENT', label: 'Pengumuman', exampleKey: 'ann:1', hint: 'Gunakan ID pengumuman' },
+  { code: 'BERANDA_BANNER', label: 'Banner Beranda', exampleKey: 'home:hero', hint: 'Banner opsional di atas hero Beranda' },
+];
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   isAdmin,
@@ -53,19 +81,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   darkTheme,
   announcements,
   appConfig,
+  mediaAssets,
+  sheetCells,
   onRefreshCloud,
   onToast,
 }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
-  const [tab, setTab] = useState<AdminTab>('csv');
+  const [tab, setTab] = useState<AdminTab>('cells');
   const [busy, setBusy] = useState(false);
+
+  // Master Spreadsheet Cell Binding state
+  const [masterSheetUrl, setMasterSheetUrl] = useState(DEFAULT_MASTER_SHEET_URL);
+  const [cellTargetKey, setCellTargetKey] = useState('beranda.title_id');
+  const [cellRef, setCellRef] = useState('C45');
+  const [cellGid, setCellGid] = useState('0');
+  const [cellLabel, setCellLabel] = useState('Judul Perayaan Beranda');
+
+  // Photo & Media Manager state
+  const [photoCat, setPhotoCat] = useState(PHOTO_CATEGORIES[0]);
+  const [mediaKey, setMediaKey] = useState('day:2026-12-29');
+  const [mediaLabel, setMediaLabel] = useState('');
+  const [mediaUrl, setMediaUrl] = useState('');
 
   // CSV state
   const [sheetName, setSheetName] = useState('Bacaan Harian 2027');
   const [targetType, setTargetType] = useState('DAILY_READINGS');
   const [subCategory, setSubCategory] = useState('');
-  const [csvUrl, setCsvUrl] = useState('');
+  const [csvUrl, setCsvUrl] = useState(DEFAULT_MASTER_SHEET_URL);
   const [preview, setPreview] = useState<CsvParseResult | null>(null);
   const [sources, setSources] = useState<SheetSource[]>([]);
 
@@ -123,6 +166,90 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       </div>
     );
   }
+
+  const handleBindCell = async () => {
+    if (!cellTargetKey.trim() || !cellRef.trim() || !masterSheetUrl.trim()) return;
+    setBusy(true);
+    try {
+      const grid = await fetchGrid(masterSheetUrl, cellGid || '0');
+      const value = lookupCell(grid, cellRef);
+      await saveSheetCellCloud({
+        targetKey: cellTargetKey.trim(),
+        sheetUrl: masterSheetUrl.trim(),
+        gid: cellGid.trim() || '0',
+        cellRef: cellRef.trim().toUpperCase(),
+        label: cellLabel.trim() || cellTargetKey.trim(),
+        resolvedValue: value,
+      });
+      onToast(`Sel ${cellRef.toUpperCase()} → "${value || '(kosong)'}" tersimpan & tersinkron ke Android!`);
+      await onRefreshCloud();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'Gagal membaca sel spreadsheet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRefreshAllCells = async () => {
+    if (sheetCells.length === 0) {
+      onToast('Belum ada koneksi sel terdaftar.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const cache = new Map<string, string[][]>();
+      let updated = 0;
+      for (const b of sheetCells) {
+        const url = b.sheetUrl || masterSheetUrl;
+        const gid = b.gid || '0';
+        const key = `${url}::${gid}`;
+        let grid = cache.get(key);
+        if (!grid) {
+          grid = await fetchGrid(url, gid);
+          cache.set(key, grid);
+        }
+        const val = lookupCell(grid, b.cellRef);
+        await saveSheetCellCloud({
+          targetKey: b.targetKey,
+          sheetUrl: url,
+          gid,
+          cellRef: b.cellRef,
+          label: b.label,
+          resolvedValue: val,
+        });
+        updated++;
+      }
+      onToast(`Berhasil memperbarui ${updated} nilai sel dari Google Spreadsheet!`);
+      await onRefreshCloud();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'Gagal menyinkronkan sel.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveMedia = async () => {
+    if (!mediaKey.trim()) return;
+    setBusy(true);
+    try {
+      await saveMediaAssetCloud(
+        mediaKey.trim(),
+        photoCat.code,
+        mediaLabel.trim() || mediaKey.trim(),
+        mediaUrl.trim()
+      );
+      onToast(
+        mediaUrl.trim()
+          ? 'Foto disimpan & tersinkron ke Firebase + Android!'
+          : 'Foto dihapus — ruang gambar dilewati otomatis.'
+      );
+      await onRefreshCloud();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'Gagal menyimpan foto.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCopyTemplate = async () => {
     try {
@@ -295,11 +422,296 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       </div>
 
       <div className="flex flex-wrap gap-2">
+        {tabBtn('cells', 'Sel Spreadsheet (C45)')}
+        {tabBtn('media', 'Foto & Media')}
         {tabBtn('csv', 'Impor CSV Sheets')}
         {tabBtn('reading', 'Editor Bacaan Harian')}
         {tabBtn('announcements', 'Pengumuman')}
         {tabBtn('config', 'Info & Persembahan')}
       </div>
+
+      {tab === 'cells' && (
+        <div className="space-y-4">
+          <div
+            className="rounded-3xl border p-5 space-y-3"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h3 className="font-display font-bold text-lg">Google Spreadsheet Utama</h3>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  Boleh memakai tautan <code>/edit</code> langsung. Pastikan izin berbagi diset{' '}
+                  <strong>&ldquo;Siapa saja dengan tautan dapat melihat&rdquo;</strong> atau Publikasikan ke Web (CSV).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRefreshAllCells}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-40"
+                style={{ backgroundColor: accent, color: onAccent }}
+              >
+                <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Perbarui Semua Sel
+              </button>
+            </div>
+            <input
+              value={masterSheetUrl}
+              onChange={(e) => setMasterSheetUrl(e.target.value)}
+              className="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+              style={inputStyle}
+            />
+          </div>
+
+          <div
+            className="rounded-3xl border p-5 space-y-3"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <h3 className="font-display font-bold text-lg">Hubungkan Sel (mis. C45)</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESET_CELL_SLOTS.map((slot) => (
+                <button
+                  key={slot.key}
+                  type="button"
+                  onClick={() => {
+                    setCellTargetKey(slot.key);
+                    setCellLabel(slot.label);
+                    setCellRef(slot.sampleCell);
+                  }}
+                  className="px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer"
+                  style={{
+                    backgroundColor: cellTargetKey === slot.key ? accent : 'var(--bg)',
+                    borderColor: cellTargetKey === slot.key ? accent : 'var(--border)',
+                    color: cellTargetKey === slot.key ? onAccent : 'var(--text)',
+                  }}
+                >
+                  {slot.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <label className="block text-xs font-semibold sm:col-span-2">
+                Kunci Target Aplikasi
+                <input
+                  value={cellTargetKey}
+                  onChange={(e) => setCellTargetKey(e.target.value)}
+                  className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+                  style={inputStyle}
+                  placeholder="mis. verse.JHN_1_1.bt"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block text-xs font-semibold">
+                  Sel
+                  <input
+                    value={cellRef}
+                    onChange={(e) => setCellRef(e.target.value.toUpperCase())}
+                    className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+                    style={inputStyle}
+                    placeholder="C45"
+                  />
+                </label>
+                <label className="block text-xs font-semibold">
+                  gid
+                  <input
+                    value={cellGid}
+                    onChange={(e) => setCellGid(e.target.value.replace(/\D/g, ''))}
+                    className="mt-1 w-full rounded-xl border px-2 py-2 text-sm"
+                    style={inputStyle}
+                    placeholder="0"
+                  />
+                </label>
+              </div>
+            </div>
+            <input
+              value={cellLabel}
+              onChange={(e) => setCellLabel(e.target.value)}
+              className="w-full rounded-xl border px-3 py-2 text-sm"
+              style={inputStyle}
+              placeholder="Label deskriptif (opsional)"
+            />
+            <button
+              type="button"
+              disabled={busy || !cellTargetKey.trim() || !cellRef.trim()}
+              onClick={handleBindCell}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-40"
+              style={{ backgroundColor: accent, color: onAccent }}
+            >
+              <Grid size={16} /> Hubungkan &amp; Tarik Sel
+            </button>
+          </div>
+
+          <div
+            className="rounded-3xl border p-5 space-y-2.5"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <h3 className="font-display font-bold text-lg">Koneksi Sel Aktif ({sheetCells.length})</h3>
+            {sheetCells.length === 0 ? (
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Belum ada sel terhubung.
+              </p>
+            ) : (
+              sheetCells.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border p-3 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold" style={{ color: accent }}>
+                      {c.cellRef} · gid {c.gid} → {c.targetKey}
+                    </p>
+                    {c.label && <p className="opacity-70">{c.label}</p>}
+                    <p className="font-reading text-sm mt-0.5 truncate">{c.resolvedValue || '(kosong)'}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteSheetCellCloud(c.targetKey);
+                      onToast('Koneksi sel dihapus.');
+                      await onRefreshCloud();
+                    }}
+                    className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 cursor-pointer"
+                    aria-label="Hapus koneksi sel"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'media' && (
+        <div className="space-y-4">
+          <div
+            className="rounded-3xl border p-5 space-y-3"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div>
+              <h3 className="font-display font-bold text-lg">Manajemen Foto &amp; Media</h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Tambahkan URL foto <code>https://</code> untuk tiap hari/kalender, bacaan, Buku Lagu (PS, MB, BETK), doa,
+                Magisterium, pengumuman, atau banner Beranda. Jika tidak ada foto, ruang gambar dilewati otomatis.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PHOTO_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.code}
+                  type="button"
+                  onClick={() => {
+                    setPhotoCat(cat);
+                    setMediaKey(cat.exampleKey);
+                  }}
+                  className="px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer"
+                  style={{
+                    backgroundColor: photoCat.code === cat.code ? accent : 'var(--bg)',
+                    borderColor: photoCat.code === cat.code ? accent : 'var(--border)',
+                    color: photoCat.code === cat.code ? onAccent : 'var(--text)',
+                  }}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] font-medium" style={{ color: accent }}>
+              {photoCat.hint}
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input
+                value={mediaKey}
+                onChange={(e) => setMediaKey(e.target.value)}
+                placeholder="Kunci target foto"
+                className="rounded-xl border px-3 py-2 text-sm"
+                style={inputStyle}
+              />
+              <input
+                value={mediaLabel}
+                onChange={(e) => setMediaLabel(e.target.value)}
+                placeholder="Keterangan / Judul (opsional)"
+                className="rounded-xl border px-3 py-2 text-sm"
+                style={inputStyle}
+              />
+            </div>
+            <input
+              value={mediaUrl}
+              onChange={(e) => setMediaUrl(e.target.value)}
+              placeholder="https://... (kosongkan lalu simpan untuk menghapus foto)"
+              className="w-full rounded-xl border px-3 py-2 text-sm"
+              style={inputStyle}
+            />
+            {mediaUrl.trim().startsWith('https://') && (
+              <img
+                src={mediaUrl.trim()}
+                alt="Pratinjau foto"
+                className="w-full h-44 object-cover rounded-2xl border"
+                style={{ borderColor: 'var(--border)' }}
+              />
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy || !mediaKey.trim()}
+                onClick={handleSaveMedia}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-40"
+                style={{ backgroundColor: accent, color: onAccent }}
+              >
+                <ImagePlus size={16} /> Simpan Foto
+              </button>
+              <button
+                type="button"
+                onClick={() => setMediaUrl('')}
+                className="px-4 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                Kosongkan URL
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="rounded-3xl border p-5 space-y-2.5"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <h3 className="font-display font-bold text-lg">Foto Terpasang ({mediaAssets.length})</h3>
+            {mediaAssets.length === 0 ? (
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Belum ada foto khusus ditambahkan. Bagian tanpa foto akan tampil bersih tanpa ruang kosong.
+              </p>
+            ) : (
+              mediaAssets.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center gap-3 rounded-xl border p-2.5 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+                >
+                  <img src={m.photoUrl} alt={m.label} className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold truncate" style={{ color: accent }}>
+                      {m.targetKey}
+                    </p>
+                    <p className="truncate">{m.label}</p>
+                    <p className="opacity-65">{m.category}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteMediaAssetCloud(m.targetKey);
+                      onToast('Foto dihapus.');
+                      await onRefreshCloud();
+                    }}
+                    className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 cursor-pointer"
+                    aria-label="Hapus foto"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {tab === 'csv' && (
         <div

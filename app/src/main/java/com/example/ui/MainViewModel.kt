@@ -16,7 +16,8 @@ class MainViewModel(
     private val appContext: Context,
     private val repository: ContentRepository,
     private val prefsRepo: PreferencesRepository,
-    val ttsController: ReadingTtsController
+    val ttsController: ReadingTtsController,
+    val isPreviewAdmin: Boolean = false
 ) : ViewModel() {
 
     val prefs: StateFlow<UserPrefs> = prefsRepo.prefs
@@ -70,8 +71,25 @@ class MainViewModel(
     private val _csvLoading = MutableStateFlow(false)
     val csvLoading: StateFlow<Boolean> = _csvLoading.asStateFlow()
 
-    val isActualAdmin: Boolean
+    val mediaAssets: StateFlow<List<MediaAssetEntity>> = repository.observeMediaAssets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val sheetCells: StateFlow<List<SheetCellBindingEntity>> = repository.observeSheetCells()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mediaByKey: StateFlow<Map<String, String>> = mediaAssets
+        .map { list -> list.filter { it.photoUrl.isNotBlank() }.associate { it.targetKey to it.photoUrl } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val cellsByKey: StateFlow<Map<String, String>> = sheetCells
+        .map { list -> list.filter { it.resolvedValue.isNotBlank() }.associate { it.targetKey to it.resolvedValue } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val isCloudAdmin: Boolean
         get() = repository.isCurrentUserAdmin()
+
+    val isActualAdmin: Boolean
+        get() = repository.isCurrentUserAdmin() || isPreviewAdmin
 
     init {
         viewModelScope.launch {
@@ -286,6 +304,94 @@ class MainViewModel(
             repository.updateAppConfig(config)
                 .onSuccess { _toastMessage.value = "Informasi aplikasi diperbarui." }
                 .onFailure { _toastMessage.value = "Gagal memperbarui informasi." }
+        }
+    }
+
+    fun setMasterSheetUrl(url: String) {
+        viewModelScope.launch {
+            prefsRepo.setMasterSheetUrl(url)
+            _toastMessage.value = "Tautan Google Spreadsheet utama disimpan."
+        }
+    }
+
+    fun saveMediaAsset(targetKey: String, category: String, label: String, photoUrl: String) {
+        viewModelScope.launch {
+            repository.saveMediaAsset(targetKey, category, label, photoUrl)
+                .onSuccess { syncedCloud ->
+                    _toastMessage.value = when {
+                        photoUrl.isBlank() -> "Foto dihapus — ruang gambar dilewati otomatis."
+                        syncedCloud -> "Foto disimpan & tersinkron ke Firestore!"
+                        else -> "Foto disimpan lokal untuk pratinjau."
+                    }
+                }
+                .onFailure { err ->
+                    _toastMessage.value = err.localizedMessage ?: "Gagal menyimpan foto."
+                }
+        }
+    }
+
+    fun deleteMediaAsset(targetKey: String) {
+        viewModelScope.launch {
+            repository.deleteMediaAsset(targetKey)
+                .onSuccess { _toastMessage.value = "Foto dihapus — ruang dilewati." }
+                .onFailure { _toastMessage.value = "Gagal menghapus foto." }
+        }
+    }
+
+    fun saveAndResolveSheetCell(
+        targetKey: String,
+        cellRef: String,
+        gid: String,
+        sheetUrl: String,
+        label: String
+    ) {
+        viewModelScope.launch {
+            _csvLoading.value = true
+            val resolved = SheetCellEngine.fetchGrid(sheetUrl, gid).fold(
+                onSuccess = { grid -> SheetCellEngine.lookupCell(grid, cellRef).orEmpty() },
+                onFailure = { err ->
+                    _csvLoading.value = false
+                    _toastMessage.value = err.localizedMessage ?: "Gagal membaca sel dari spreadsheet."
+                    return@launch
+                }
+            )
+            repository.saveSheetCellBinding(targetKey, cellRef, gid, sheetUrl, label, resolved)
+                .onSuccess { syncedCloud ->
+                    val status = if (syncedCloud) "cloud & lokal" else "lokal pratinjau"
+                    val previewVal = if (resolved.isBlank()) "(sel kosong)" else resolved.take(60)
+                    _toastMessage.value = "Sel $cellRef → \"$previewVal\" tersimpan ($status)."
+                }
+                .onFailure { err ->
+                    _toastMessage.value = err.localizedMessage ?: "Gagal menyimpan koneksi sel."
+                }
+            _csvLoading.value = false
+        }
+    }
+
+    fun deleteSheetCellBinding(targetKey: String) {
+        viewModelScope.launch {
+            repository.deleteSheetCellBinding(targetKey)
+                .onSuccess { _toastMessage.value = "Koneksi sel dihapus." }
+                .onFailure { _toastMessage.value = "Gagal menghapus koneksi sel." }
+        }
+    }
+
+    fun refreshAllSheetCells() {
+        val current = sheetCells.value
+        if (current.isEmpty()) {
+            _toastMessage.value = "Belum ada koneksi sel terdaftar."
+            return
+        }
+        viewModelScope.launch {
+            _csvLoading.value = true
+            repository.refreshCellBindingsFromList(current, prefs.value.masterSheetUrl)
+                .onSuccess { n ->
+                    _toastMessage.value = "Berhasil memperbarui $n nilai sel dari Google Spreadsheet!"
+                }
+                .onFailure { err ->
+                    _toastMessage.value = err.localizedMessage ?: "Gagal menyinkronkan sel."
+                }
+            _csvLoading.value = false
         }
     }
 

@@ -54,7 +54,7 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'targetType', 'csvUrl', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['name', 'targetType', 'subCategory', 'csvUrl', 'rowCount', 'lastStatus', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        data.targetType in ['BIBLE_BOOK', 'DAILY_READINGS', 'SAINTS', 'PRAYERS', 'WORSHIP_GUIDES', 'MAGISTERIUM', 'HYMNBOOK', 'ANNOUNCEMENTS'] &&
+        data.targetType in ['BIBLE_BOOK', 'DAILY_READINGS', 'SAINTS', 'PRAYERS', 'WORSHIP_GUIDES', 'MAGISTERIUM', 'HYMNBOOK', 'ANNOUNCEMENTS', 'MEDIA_PHOTOS', 'SHEET_CELLS'] &&
         isValidOptionalString(data, 'subCategory', 64) &&
         data.csvUrl is string && data.csvUrl.size() >= 8 && data.csvUrl.size() <= 1000 &&
         data.csvUrl.matches('^https://.*') &&
@@ -249,6 +249,31 @@ service cloud.firestore {
         isValidPastOrNowTimestamp(data.updatedAt);
     }
 
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['targetKey', 'category', 'photoUrl', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['targetKey', 'category', 'label', 'photoUrl', 'published', 'updatedAt']) &&
+        data.targetKey is string && data.targetKey.size() >= 1 && data.targetKey.size() <= 120 &&
+        data.category in ['CALENDAR_DAY', 'READING', 'HYMN_BOOK', 'HYMN', 'PRAYER', 'MAGISTERIUM', 'ANNOUNCEMENT', 'WORSHIP', 'BERANDA_BANNER'] &&
+        isValidOptionalString(data, 'label', 200) &&
+        data.photoUrl is string && data.photoUrl.size() >= 8 && data.photoUrl.size() <= 1000 &&
+        data.photoUrl.matches('^https://.*') &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidSheetCell(data) {
+      return data.keys().hasAll(['targetKey', 'cellRef', 'gid', 'published', 'updatedAt']) &&
+        data.keys().hasOnly(['targetKey', 'cellRef', 'gid', 'sheetUrl', 'label', 'resolvedValue', 'published', 'updatedAt']) &&
+        data.targetKey is string && data.targetKey.size() >= 1 && data.targetKey.size() <= 120 &&
+        data.cellRef is string && data.cellRef.size() >= 1 && data.cellRef.size() <= 16 &&
+        data.gid is string && data.gid.size() >= 1 && data.gid.size() <= 24 &&
+        isValidOptionalString(data, 'sheetUrl', 1000) &&
+        isValidOptionalString(data, 'label', 200) &&
+        isValidOptionalString(data, 'resolvedValue', 8000) &&
+        data.published is bool &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
     function isValidFavorite(data, userId) {
       return data.keys().hasAll(['userId', 'targetType', 'targetId', 'citation', 'snippet', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['userId', 'targetType', 'targetId', 'citation', 'snippet', 'note', 'createdAt', 'updatedAt']) &&
@@ -358,6 +383,20 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
       allow create, update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming());
       allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(assetId) && isAdmin() && isValidMediaAsset(incoming());
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /sheet_cells/{cellId} {
+      allow get: if isValidId(cellId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isValidId(cellId) && isAdmin() && isValidSheetCell(incoming());
+      allow delete: if isValidId(cellId) && isAdmin();
     }
 
     // Strictly owner-isolated user subcollections

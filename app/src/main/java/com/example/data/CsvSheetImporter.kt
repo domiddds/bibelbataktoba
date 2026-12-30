@@ -21,7 +21,9 @@ object CsvSheetTemplates {
         "WORSHIP_GUIDES" to "Ekaristi / Liturgi Sabda / Teks Misa",
         "MAGISTERIUM" to "Magisterium (Docendi/Regendi/Sanctificandi)",
         "HYMNBOOK" to "Buku Lagu (PS / MB / BETK)",
-        "ANNOUNCEMENTS" to "Pengumuman"
+        "ANNOUNCEMENTS" to "Pengumuman",
+        "MEDIA_PHOTOS" to "Foto Kalender, Bacaan & Buku Lagu",
+        "SHEET_CELLS" to "Koneksi Sel (mis. C45)"
     )
 
     fun headerTemplateFor(targetType: String): String = when (targetType) {
@@ -33,6 +35,8 @@ object CsvSheetTemplates {
         "MAGISTERIUM" -> "munus,category,doc_code,number,section,title_bt,title_id,title_en,title_la,body_bt,body_id,body_en,body_la"
         "HYMNBOOK" -> "book,number,category,title,refrain,verses,language_code,notes"
         "ANNOUNCEMENTS" -> "id,category,pinned,date,title,body,link_target"
+        "MEDIA_PHOTOS" -> "target_key,category,label,photo_url"
+        "SHEET_CELLS" -> "target_key,cell_ref,gid,label,value"
         else -> "id,title,body"
     }
 
@@ -48,24 +52,26 @@ class CsvSheetImporter(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .followRedirects(true)
         .build()
 ) {
     fun validateCsvUrl(url: String): Result<String> {
-        val trimmed = url.trim()
-        if (!trimmed.startsWith("https://")) {
+        val converted = SheetCellEngine.toCsvExportUrl(url)
+        if (!converted.startsWith("https://")) {
             return Result.failure(IllegalArgumentException("Tautan CSV harus diawali https://"))
         }
-        val lower = trimmed.lowercase()
+        val lower = converted.lowercase()
         val isGoogleSheet = lower.contains("docs.google.com/spreadsheets") ||
             lower.contains("googleusercontent.com") ||
             lower.contains("output=csv") ||
+            lower.contains("format=csv") ||
             lower.endsWith(".csv")
         if (!isGoogleSheet) {
             return Result.failure(
                 IllegalArgumentException("Gunakan tautan Google Spreadsheet 'Publikasikan ke web' format CSV.")
             )
         }
-        return Result.success(trimmed)
+        return Result.success(converted)
     }
 
     suspend fun fetchAndParse(url: String): Result<CsvParsePreview> = withContext(Dispatchers.IO) {

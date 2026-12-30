@@ -53,9 +53,11 @@ class MainActivity : ComponentActivity() {
 private fun BibelKatolikRoot() {
     val context = LocalContext.current
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var adminPreviewActive by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) adminPreviewActive = false
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
@@ -64,15 +66,20 @@ private fun BibelKatolikRoot() {
     val todayInfo = remember { LiturgicalCalendarEngine.todayInfo() }
     val defaultPalette = remember(todayInfo.colorCode) { liturgicalPaletteFor(todayInfo.colorCode) }
 
-    if (currentUser == null) {
+    if (currentUser == null && !adminPreviewActive) {
         BibelKatolikTheme(darkTheme = true, liturgicalPalette = defaultPalette) {
             AuthScreen(
                 liturgicalDay = todayInfo,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+                onAuthSuccess = {
+                    adminPreviewActive = false
+                    currentUser = Firebase.auth.currentUser
+                },
+                onAdminPreviewSuccess = { adminPreviewActive = true }
             )
         }
     } else {
-        val uid = currentUser!!.uid
+        val uid = currentUser?.uid ?: "admin_preview_local"
+        val isPreviewSession = currentUser == null && adminPreviewActive
         key(uid) {
             val vm: MainViewModel = viewModel(
                 key = uid,
@@ -83,14 +90,18 @@ private fun BibelKatolikRoot() {
                             appContext = appCtx,
                             repository = ContentRepository(appCtx),
                             prefsRepo = PreferencesRepository(appCtx),
-                            ttsController = ReadingTtsController(appCtx)
+                            ttsController = ReadingTtsController(appCtx),
+                            isPreviewAdmin = isPreviewSession
                         )
                     }
                 }
             )
             AuthenticatedAppShell(
                 viewModel = vm,
-                onSignedOut = { currentUser = null }
+                onSignedOut = {
+                    adminPreviewActive = false
+                    currentUser = null
+                }
             )
         }
     }
@@ -116,6 +127,8 @@ private fun AuthenticatedAppShell(
     val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
+    val cellsByKey by viewModel.cellsByKey.collectAsStateWithLifecycle()
 
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -135,8 +148,10 @@ private fun AuthenticatedAppShell(
     val dailyVerse = remember { StarterSeedData.bibleVerses.firstOrNull { it.id == "JHN_1_1" } }
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
 
+    val sheetColorOverride = cellsByKey["liturgy.color"]?.uppercase()?.trim().orEmpty()
     val effectiveColorCode = when {
         prefs.liturgicalColorOverride != "AUTO" -> prefs.liturgicalColorOverride
+        sheetColorOverride in listOf("PUTIH", "HIJAU", "UNGU", "MERAH", "MERAH_MUDA") -> sheetColorOverride
         activeReading != null && selectedDay.dateKey == activeReading.dateKey -> activeReading.color
         else -> selectedDay.colorCode
     }
@@ -217,6 +232,8 @@ private fun AuthenticatedAppShell(
                                 language = prefs.language,
                                 favoriteIds = favoriteIds,
                                 ttsState = ttsState,
+                                mediaByKey = mediaByKey,
+                                cellsByKey = cellsByKey,
                                 nestedScrollConnection = nestedScrollConnection,
                                 onLanguageChange = viewModel::setLanguage,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },

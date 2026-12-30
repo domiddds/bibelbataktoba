@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.data.LiturgicalCalendarEngine
 import com.example.data.pickLocalized
 import com.example.ui.AppRoute
@@ -183,6 +185,7 @@ fun PrayerCollectionScreen(
     val extra = LocalSanctuaryColors.current
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val allPrayers by viewModel.prayers.collectAsStateWithLifecycle()
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
     var rosaryBeadCount by remember { mutableIntStateOf(0) }
     var novenaDay by remember { mutableIntStateOf(1) }
 
@@ -293,6 +296,7 @@ fun PrayerCollectionScreen(
             items(itemsList, key = { it.id }) { prayer ->
                 val pTitle = pickLocalized(prefs.language, prayer.titleBt, prayer.titleId, prayer.titleEn, prayer.titleLa)
                 val pBody = pickLocalized(prefs.language, prayer.bodyBt, prayer.bodyId, prayer.bodyEn, prayer.bodyLa)
+                val prayerPhoto = mediaByKey["prayer:${prayer.id}"].orEmpty()
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -300,6 +304,18 @@ fun PrayerCollectionScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
+                        if (prayerPhoto.isNotBlank()) {
+                            AsyncImage(
+                                model = prayerPhoto,
+                                contentDescription = pTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(170.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -339,6 +355,7 @@ fun WorshipGuideScreen(
 ) {
     val extra = LocalSanctuaryColors.current
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
     val steps by remember(guideType) {
         viewModel.observeWorshipSteps(guideType)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -366,6 +383,7 @@ fun WorshipGuideScreen(
             items(steps, key = { it.id }) { step ->
                 val stTitle = pickLocalized(prefs.language, step.titleBt, step.titleId, step.titleEn, step.titleLa)
                 val stBody = pickLocalized(prefs.language, step.bodyBt, step.bodyId, step.bodyEn, step.bodyLa)
+                val stepPhoto = mediaByKey["worship:${step.id}"].orEmpty()
                 val postureLabel = when (step.posture) {
                     "STAND" -> "Berdiri"
                     "SIT" -> "Duduk"
@@ -379,6 +397,18 @@ fun WorshipGuideScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
+                        if (stepPhoto.isNotBlank()) {
+                            AsyncImage(
+                                model = stepPhoto,
+                                contentDescription = stTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(170.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically

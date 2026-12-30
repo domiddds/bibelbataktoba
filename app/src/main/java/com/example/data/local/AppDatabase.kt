@@ -179,6 +179,26 @@ data class AppConfigEntity(
     val offeringDetails: String
 )
 
+@Entity(tableName = "media_assets")
+data class MediaAssetEntity(
+    @PrimaryKey val targetKey: String,
+    val category: String,
+    val label: String,
+    val photoUrl: String,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "sheet_cells")
+data class SheetCellBindingEntity(
+    @PrimaryKey val targetKey: String,
+    val cellRef: String,
+    val gid: String,
+    val sheetUrl: String,
+    val label: String,
+    val resolvedValue: String,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface ContentDao {
     // Bible Books
@@ -285,6 +305,32 @@ interface ContentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAppConfig(config: AppConfigEntity)
 
+    // Media Photos (skip UI space when absent or blank)
+    @Query("SELECT * FROM media_assets ORDER BY updatedAtMillis DESC")
+    fun observeMediaAssets(): Flow<List<MediaAssetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMediaAsset(item: MediaAssetEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMediaAssets(items: List<MediaAssetEntity>)
+
+    @Query("DELETE FROM media_assets WHERE targetKey = :targetKey")
+    suspend fun deleteMediaAsset(targetKey: String)
+
+    // Sheet Cell Reference Bindings (e.g. C45 -> beranda.title_id)
+    @Query("SELECT * FROM sheet_cells ORDER BY targetKey ASC")
+    fun observeSheetCells(): Flow<List<SheetCellBindingEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSheetCell(item: SheetCellBindingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSheetCells(items: List<SheetCellBindingEntity>)
+
+    @Query("DELETE FROM sheet_cells WHERE targetKey = :targetKey")
+    suspend fun deleteSheetCell(targetKey: String)
+
     // Counts for offline cache summary
     @Query("SELECT COUNT(*) FROM bible_verses")
     suspend fun countVerses(): Int
@@ -314,9 +360,11 @@ interface ContentDao {
         HymnEntity::class,
         AnnouncementEntity::class,
         FavoriteEntity::class,
-        AppConfigEntity::class
+        AppConfigEntity::class,
+        MediaAssetEntity::class,
+        SheetCellBindingEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

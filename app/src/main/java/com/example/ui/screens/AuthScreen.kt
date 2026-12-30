@@ -8,9 +8,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,25 +29,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
+import com.example.BuildConfig
 import com.example.R
+import com.example.auth.AdminPreviewAuth
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.LiturgicalDayInfo
+import com.example.data.PreferencesRepository
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalSanctuaryColors
 import com.example.ui.theme.LoraFontFamily
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
     liturgicalDay: LiturgicalDayInfo,
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onAdminPreviewSuccess: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
+    val prefsRepo = remember { PreferencesRepository(context.applicationContext) }
     val extra = LocalSanctuaryColors.current
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showAdminPassDialog by remember { mutableStateOf(false) }
+    var passInput by remember { mutableStateOf("") }
+    var passError by remember { mutableStateOf<String?>(null) }
+    var storedHash by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        storedHash = prefsRepo.prefs.first().adminPreviewPassHash
+    }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -277,6 +294,32 @@ fun AuthScreen(
                         )
                     }
                 }
+                if (BuildConfig.DEBUG) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            passInput = ""
+                            passError = null
+                            showAdminPassDialog = true
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, extra.activeAccent.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.activeAccent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_preview_pass_button")
+                    ) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Masuk Admin Pratinjau",
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Data favorit & sinkronisasi Google Sheets terlindungi akun Google Anda.",
@@ -287,5 +330,101 @@ fun AuthScreen(
                 )
             }
         }
+    }
+
+    if (showAdminPassDialog && BuildConfig.DEBUG) {
+        val secretSet = AdminPreviewAuth.isSecretConfigured()
+        val isFirstRunClaim = !secretSet && storedHash.isBlank()
+        AlertDialog(
+            onDismissRequest = { showAdminPassDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = if (isFirstRunClaim) "Atur Kata Sandi Admin Pratinjau" else "Masuk Admin Pratinjau",
+                    fontFamily = LoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isFirstRunClaim) {
+                            "Mode pratinjau lokal: buat kata sandi admin Anda untuk pengujian cepat tanpa login Google. (Untuk sinkronisasi cloud Firebase tetap gunakan akun Google.)"
+                        } else {
+                            "Masukkan kata sandi admin pratinjau untuk membuka aplikasi dan Admin Studio secara lokal."
+                        },
+                        fontFamily = InterFontFamily,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = passInput,
+                        onValueChange = {
+                            passInput = it
+                            passError = null
+                        },
+                        label = { Text(if (isFirstRunClaim) "Kata sandi baru (min. 6 karakter)" else "Kata sandi admin") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = passError != null,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_preview_pass_input")
+                    )
+                    if (passError != null) {
+                        Text(passError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdminPassDialog = false }) {
+                    Text("Batal")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = passInput.trim()
+                        when {
+                            secretSet -> {
+                                if (AdminPreviewAuth.verifyAgainstSecret(trimmed)) {
+                                    showAdminPassDialog = false
+                                    onAdminPreviewSuccess()
+                                } else {
+                                    passError = "Kata sandi admin tidak sesuai."
+                                }
+                            }
+                            isFirstRunClaim -> {
+                                if (trimmed.length < 6) {
+                                    passError = "Gunakan minimal 6 karakter."
+                                } else {
+                                    val salted = AdminPreviewAuth.createSaltedHash(trimmed)
+                                    scope.launch {
+                                        prefsRepo.setAdminPreviewPassHash(salted)
+                                        storedHash = salted
+                                        showAdminPassDialog = false
+                                        onAdminPreviewSuccess()
+                                    }
+                                }
+                            }
+                            else -> {
+                                if (AdminPreviewAuth.verifySaltedHash(trimmed, storedHash)) {
+                                    showAdminPassDialog = false
+                                    onAdminPreviewSuccess()
+                                } else {
+                                    passError = "Kata sandi admin tidak sesuai."
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = extra.activeAccent,
+                        contentColor = extra.onActiveAccent
+                    ),
+                    modifier = Modifier.testTag("admin_preview_pass_confirm")
+                ) {
+                    Text(if (isFirstRunClaim) "Simpan & Masuk" else "Masuk")
+                }
+            }
+        )
     }
 }

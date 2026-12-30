@@ -31,8 +31,10 @@ import {
   type FavoriteItem,
   type Hymn,
   type MagisteriumDoc,
+  type MediaAsset,
   type Prayer,
   type Saint,
+  type SheetCellBinding,
   type WorshipStep,
 } from './lib/types';
 import { FloatingFooter, SanctuarySidebar } from './components/Shell';
@@ -72,6 +74,8 @@ export function App() {
   const [announcements, setAnnouncements] = useState<Announcement[]>(SEED_ANNOUNCEMENTS);
   const [appConfig, setAppConfig] = useState<AppConfig>(SEED_CONFIG);
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
+  const [sheetCells, setSheetCells] = useState<SheetCellBinding[]>([]);
 
   const lastScrollY = useRef(0);
 
@@ -112,6 +116,8 @@ export function App() {
       if (data.hymns.length > 0) setHymns(data.hymns);
       if (data.announcements.length > 0) setAnnouncements(data.announcements);
       if (data.appConfig) setAppConfig(data.appConfig);
+      setMediaAssets(data.mediaAssets);
+      setSheetCells(data.sheetCells);
       const favs = await loadFavorites(auth.currentUser.uid);
       setFavorites(favs);
     } catch {
@@ -154,12 +160,30 @@ export function App() {
     [verses]
   );
 
+  const mediaByKey = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const m of mediaAssets) {
+      if (m.photoUrl) map[m.targetKey] = m.photoUrl;
+    }
+    return map;
+  }, [mediaAssets]);
+
+  const cellsByKey = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of sheetCells) {
+      if (c.resolvedValue) map[c.targetKey] = c.resolvedValue;
+    }
+    return map;
+  }, [sheetCells]);
+
   const effectiveColor =
     colorOverride !== 'AUTO'
       ? colorOverride
-      : activeReading?.dateKey === selectedDay.dateKey
-        ? activeReading.color
-        : selectedDay.colorCode;
+      : cellsByKey['liturgy.color']
+        ? cellsByKey['liturgy.color'].toUpperCase()
+        : activeReading?.dateKey === selectedDay.dateKey
+          ? activeReading.color
+          : selectedDay.colorCode;
 
   const palette = useMemo(() => liturgicalPaletteFor(effectiveColor), [effectiveColor]);
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
@@ -257,6 +281,8 @@ export function App() {
               dailyVerse={dailyVerse}
               announcements={announcements}
               favoriteIds={favoriteIds}
+              mediaByKey={mediaByKey}
+              cellsByKey={cellsByKey}
               userName={user?.displayName || 'Sahabat Beriman'}
               userPhoto={user?.photoURL || null}
               onOpenMenu={() => setDrawerOpen(true)}
@@ -316,6 +342,8 @@ export function App() {
               selectedDay={selectedDay}
               readings={readings}
               saints={saints}
+              mediaByKey={mediaByKey}
+              cellsByKey={cellsByKey}
               language={language}
               onSelectDate={(y, m, d) => setSelectedDay(liturgicalInfoFor(y, m, d))}
               palette={palette}
@@ -344,6 +372,7 @@ export function App() {
                   badge: p.timeHint || p.prayerType,
                   title: pickLocalized(language, p.titleBt, p.titleId, p.titleEn, p.titleLa),
                   body: pickLocalized(language, p.bodyBt, p.bodyId, p.bodyEn, p.bodyLa),
+                  photoUrl: mediaByKey[`prayer:${p.id}`],
                 }))}
             />
           )}
@@ -363,6 +392,7 @@ export function App() {
                   badge: `${s.part} · ${s.posture}`,
                   title: pickLocalized(language, s.titleBt, s.titleId, s.titleEn, s.titleLa),
                   body: pickLocalized(language, s.bodyBt, s.bodyId, s.bodyEn, s.bodyLa),
+                  photoUrl: mediaByKey[`worship:${s.id}`],
                 }))}
             />
           )}
@@ -383,6 +413,7 @@ export function App() {
                   title: pickLocalized(language, m.titleBt, m.titleId, m.titleEn, m.titleLa),
                   body: pickLocalized(language, m.bodyBt, m.bodyId, m.bodyEn, m.bodyLa),
                   footer: m.section,
+                  photoUrl: mediaByKey[`mag:${m.id}`],
                 }))}
             />
           )}
@@ -397,6 +428,7 @@ export function App() {
                     : 'Puji Syukur'
               }
               subtitle="Buku Lagu Liturgi"
+              bannerUrl={mediaByKey[`book:${route.book || 'PUJI_SYUKUR'}`]}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
@@ -408,6 +440,7 @@ export function App() {
                   title: h.title,
                   body: `${h.refrain ? `Refren: ${h.refrain}\n\n` : ''}${h.verses}`,
                   footer: h.notes,
+                  photoUrl: mediaByKey[`hymn:${h.id}`],
                 }))}
             />
           )}
@@ -424,6 +457,7 @@ export function App() {
                 badge: `${a.category} · ${a.dateLabel}${a.pinned ? ' · Disematkan' : ''}`,
                 title: a.title,
                 body: a.body,
+                photoUrl: mediaByKey[`ann:${a.id}`],
               }))}
             />
           )}
@@ -501,6 +535,8 @@ export function App() {
                 darkTheme={darkTheme}
                 announcements={announcements}
                 appConfig={appConfig}
+                mediaAssets={mediaAssets}
+                sheetCells={sheetCells}
                 onRefreshCloud={refreshCloud}
                 onToast={showToast}
               />

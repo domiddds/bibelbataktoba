@@ -27,7 +27,9 @@ data class UserPrefs(
     val previewAsReader: Boolean = false,
     val lastBookCode: String = "JHN",
     val lastChapter: Int = 1,
-    val lastSyncLabel: String = "Menggunakan data awal luring"
+    val lastSyncLabel: String = "Menggunakan data awal luring",
+    val masterSheetUrl: String = SheetCellEngine.DEFAULT_MASTER_SHEET_URL,
+    val adminPreviewPassHash: String = ""
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -47,6 +49,8 @@ class PreferencesRepository(private val context: Context) {
         val LAST_BOOK = stringPreferencesKey("last_book")
         val LAST_CHAPTER = intPreferencesKey("last_chapter")
         val LAST_SYNC = stringPreferencesKey("last_sync")
+        val MASTER_SHEET_URL = stringPreferencesKey("master_sheet_url")
+        val ADMIN_PREVIEW_PASS_HASH = stringPreferencesKey("admin_preview_pass_hash")
     }
 
     val prefs: Flow<UserPrefs> = context.appDataStore.data.map { p ->
@@ -65,7 +69,9 @@ class PreferencesRepository(private val context: Context) {
             previewAsReader = p[Keys.PREVIEW_AS_READER] ?: false,
             lastBookCode = p[Keys.LAST_BOOK] ?: "JHN",
             lastChapter = p[Keys.LAST_CHAPTER] ?: 1,
-            lastSyncLabel = p[Keys.LAST_SYNC] ?: "Menggunakan data awal luring"
+            lastSyncLabel = p[Keys.LAST_SYNC] ?: "Menggunakan data awal luring",
+            masterSheetUrl = p[Keys.MASTER_SHEET_URL] ?: SheetCellEngine.DEFAULT_MASTER_SHEET_URL,
+            adminPreviewPassHash = p[Keys.ADMIN_PREVIEW_PASS_HASH] ?: ""
         )
     }
 
@@ -123,5 +129,13 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setLastSyncLabel(label: String) {
         context.appDataStore.edit { it[Keys.LAST_SYNC] = label }
+    }
+
+    suspend fun setMasterSheetUrl(url: String) {
+        context.appDataStore.edit { it[Keys.MASTER_SHEET_URL] = url.trim() }
+    }
+
+    suspend fun setAdminPreviewPassHash(saltedHash: String) {
+        context.appDataStore.edit { it[Keys.ADMIN_PREVIEW_PASS_HASH] = saltedHash }
     }
 }

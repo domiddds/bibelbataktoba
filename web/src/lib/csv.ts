@@ -1,3 +1,5 @@
+import { toCsvExportUrl } from './sheets';
+
 export interface CsvParseResult {
   headers: string[];
   rows: Record<string, string>[];
@@ -46,6 +48,16 @@ export const CSV_TARGET_TYPES: { id: string; label: string; template: string }[]
     label: 'Pengumuman',
     template: 'id,category,pinned,date,title,body,link_target',
   },
+  {
+    id: 'MEDIA_PHOTOS',
+    label: 'Foto & Media (Kalender, Lagu, Doa, dll)',
+    template: 'target_key,category,label,photo_url',
+  },
+  {
+    id: 'SHEET_CELLS',
+    label: 'Binding Sel Spreadsheet (mis. C45)',
+    template: 'target_key,cell_ref,gid,sheet_url,label,resolved_value',
+  },
 ];
 
 export function templateFor(targetType: string): string {
@@ -53,20 +65,21 @@ export function templateFor(targetType: string): string {
 }
 
 export function validateCsvUrl(url: string): string {
-  const trimmed = url.trim();
-  if (!trimmed.startsWith('https://')) {
+  const converted = toCsvExportUrl(url);
+  if (!converted.startsWith('https://')) {
     throw new Error('Tautan CSV harus diawali https://');
   }
-  const lower = trimmed.toLowerCase();
+  const lower = converted.toLowerCase();
   const looksValid =
     lower.includes('docs.google.com/spreadsheets') ||
     lower.includes('googleusercontent.com') ||
     lower.includes('output=csv') ||
+    lower.includes('format=csv') ||
     lower.endsWith('.csv');
   if (!looksValid) {
-    throw new Error("Gunakan tautan Google Spreadsheet 'Publikasikan ke web' format CSV.");
+    throw new Error("Gunakan tautan Google Spreadsheet /edit atau 'Publikasikan ke web' format CSV.");
   }
-  return trimmed;
+  return converted;
 }
 
 export function parseCsv(rawCsv: string): CsvParseResult {

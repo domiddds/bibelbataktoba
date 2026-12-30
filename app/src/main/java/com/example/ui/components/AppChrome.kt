@@ -455,26 +455,28 @@ fun SanctuaryDrawerSheet(
 
 @Composable
 private fun DrawerHeading(title: String) {
+    val extra = LocalSanctuaryColors.current
     Text(
         text = title,
         fontFamily = LoraFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
-        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 17.sp,
+        letterSpacing = 0.2.sp,
+        color = extra.activeAccent,
         modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp, end = 8.dp)
     )
 }
 
 @Composable
 private fun DrawerSubHeading(title: String) {
-    val extra = LocalSanctuaryColors.current
     Text(
         text = title,
-        fontFamily = LoraFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        color = extra.activeAccent,
-        modifier = Modifier.padding(start = 18.dp, top = 6.dp, bottom = 2.dp)
+        fontSize = 12.5.sp,
+        letterSpacing = 0.3.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp)
     )
 }
 
@@ -513,16 +515,26 @@ private fun DrawerSubItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) extra.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(19.dp)
+            tint = when {
+                isTopLevelHeading || selected -> extra.activeAccent
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(if (isTopLevelHeading) 20.dp else 18.dp)
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             fontFamily = if (isTopLevelHeading) LoraFontFamily else InterFontFamily,
-            fontWeight = if (isTopLevelHeading || selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = if (isTopLevelHeading) 16.sp else 14.sp,
-            color = if (selected) extra.activeAccent else MaterialTheme.colorScheme.onSurface,
+            fontWeight = when {
+                isTopLevelHeading -> FontWeight.Bold
+                selected -> FontWeight.SemiBold
+                else -> FontWeight.Medium
+            },
+            fontSize = if (isTopLevelHeading) 17.sp else 13.5.sp,
+            color = when {
+                isTopLevelHeading || selected -> extra.activeAccent
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )

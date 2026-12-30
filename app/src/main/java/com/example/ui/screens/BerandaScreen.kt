@@ -63,6 +63,8 @@ fun BerandaScreen(
     language: AppLanguage,
     favoriteIds: Set<String>,
     ttsState: TtsPlaybackState,
+    mediaByKey: Map<String, String> = emptyMap(),
+    cellsByKey: Map<String, String> = emptyMap(),
     nestedScrollConnection: NestedScrollConnection,
     onLanguageChange: (AppLanguage) -> Unit,
     onOpenDrawer: () -> Unit,
@@ -80,7 +82,6 @@ fun BerandaScreen(
     val photoUrl = user?.photoUrl?.toString()
     val initials = displayName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 
-    var showLiturgicalDetail by remember { mutableStateOf(false) }
     var activeReadingPopup by remember { mutableStateOf<ReadingPopupData?>(null) }
 
     val colorLabel = when (language) {
@@ -95,11 +96,15 @@ fun BerandaScreen(
         AppLanguage.LATIN -> "Pax Domini,"
         else -> "Berkah Dalem,"
     }
-    val feastTitle = if (reading != null) {
+    val baseFeastTitle = if (reading != null) {
         pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
     } else {
         liturgicalDay.defaultTitleId
     }
+    val feastTitle = cellsByKey["beranda.title_id"]?.takeIf { it.isNotBlank() } ?: baseFeastTitle
+    val displayedDate = cellsByKey["beranda.date_label"]?.takeIf { it.isNotBlank() } ?: liturgicalDay.formattedDateId
+    val customDayPhoto = mediaByKey["day:${liturgicalDay.dateKey}"].orEmpty()
+    val bannerPhoto = mediaByKey["home:hero"].orEmpty()
 
     LazyColumn(
         modifier = Modifier
@@ -182,27 +187,75 @@ fun BerandaScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .clickable { showLiturgicalDetail = true }
+                    .clickable { onNavigate(AppRoute.KalenderLiturgi) }
                     .testTag("hero_liturgical_card")
             ) {
-                Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(extra.liturgical.heroAccentDot)
-                        )
+                Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
+                    // Top Row: Left = KALENDER LITURGI + smaller Tahun/Siklus below; Right = Rank • Warna
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(extra.liturgical.heroAccentDot)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "KALENDER LITURGI",
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 1.sp,
+                                    color = extra.liturgical.heroInkMuted
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Tahun ${liturgicalDay.sundayCycle} • Siklus ${liturgicalDay.weekdayCycle}",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp,
+                                color = extra.liturgical.heroInkMuted.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(start = 17.dp)
+                            )
+                        }
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "KALENDER LITURGI",
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.1.sp,
-                            color = extra.liturgical.heroInkMuted
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = extra.liturgical.heroInk.copy(alpha = 0.1f)
+                        ) {
+                            Text(
+                                text = "${liturgicalDay.rank} • Warna $colorLabel",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = extra.liturgical.heroInk,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    if (bannerPhoto.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        AsyncImage(
+                            model = bannerPhoto,
+                            contentDescription = feastTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(136.dp)
+                                .clip(RoundedCornerShape(16.dp))
                         )
                     }
+
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = feastTitle,
@@ -212,29 +265,13 @@ fun BerandaScreen(
                         lineHeight = 32.sp,
                         color = extra.liturgical.heroInk
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = liturgicalDay.formattedDateId,
+                        text = displayedDate,
                         fontFamily = InterFontFamily,
                         fontSize = 15.sp,
                         color = extra.liturgical.heroInk
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Warna liturgi",
-                            tint = extra.liturgical.heroAccentDot,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = "Warna liturgi $colorLabel",
-                            fontFamily = InterFontFamily,
-                            fontSize = 14.sp,
-                            color = extra.liturgical.heroInkMuted
-                        )
-                    }
 
                     // Saint, feast, or celebration of the day based on Calendarium Romanum
                     val celebName = if (saint != null) {
@@ -253,15 +290,27 @@ fun BerandaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(10.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = feastDrawableResFor(liturgicalDay.feastArtKey)),
-                                contentDescription = celebName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.5.dp, extra.liturgical.heroInk.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
-                            )
+                            if (customDayPhoto.isNotBlank()) {
+                                AsyncImage(
+                                    model = customDayPhoto,
+                                    contentDescription = celebName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.5.dp, extra.liturgical.heroInk.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = feastDrawableResFor(liturgicalDay.feastArtKey)),
+                                    contentDescription = celebName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.5.dp, extra.liturgical.heroInk.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -284,24 +333,14 @@ fun BerandaScreen(
                                     color = extra.liturgical.heroInk
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Buka detail di Kalender Liturgi",
+                                tint = extra.liturgical.heroInkMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
-
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Lihat keterangan",
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        textDecoration = TextDecoration.Underline,
-                        color = extra.liturgical.heroInk,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable { showLiturgicalDetail = true }
-                            .wrapContentHeight(Alignment.CenterVertically)
-                            .testTag("lihat_keterangan_link")
-                    )
                 }
             }
         }
@@ -438,9 +477,11 @@ fun BerandaScreen(
         // 4. Below the fold: Ayat Hari Ini with instant ID · BT · EN · LA switcher
         if (dailyVerse != null) {
             item {
-                val verseText = pickLocalized(
+                val baseVerseText = pickLocalized(
                     language, dailyVerse.textBt, dailyVerse.textId, dailyVerse.textEn, dailyVerse.textLa
                 )
+                val sheetVerseKey = "verse.${dailyVerse.id}.${language.code}"
+                val verseText = cellsByKey[sheetVerseKey]?.takeIf { it.isNotBlank() } ?: baseVerseText
                 val citation = "${dailyVerse.bookCode} ${dailyVerse.chapter}:${dailyVerse.verse}"
                 val isFav = favoriteIds.contains("VERSE_${dailyVerse.id}")
                 Surface(
@@ -510,56 +551,7 @@ fun BerandaScreen(
             }
         }
 
-        // 5. Quick Worship & Hymnal Shortcuts
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Akses Cepat Ibadah",
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 19.sp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickShortcutCard(
-                        title = if (liturgicalDay.isEasterSeason) "Regina Caeli" else "Angelus",
-                        subtitle = "06 · 12 · 18",
-                        icon = Icons.Rounded.NotificationsActive,
-                        onClick = { onNavigate(AppRoute.KumpulanDoa) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickShortcutCard(
-                        title = "Teks Misa",
-                        subtitle = "4 Bahasa",
-                        icon = Icons.Rounded.Church,
-                        onClick = { onNavigate(AppRoute.WorshipGuide("TEKS_MISA")) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickShortcutCard(
-                        title = "Buku Lagu BETK",
-                        subtitle = "PS · MB · BETK",
-                        icon = Icons.Rounded.QueueMusic,
-                        onClick = { onNavigate(AppRoute.BukuLagu("BETK")) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickShortcutCard(
-                        title = "Kalender Liturgi",
-                        subtitle = "Thn ${liturgicalDay.sundayCycle} / ${liturgicalDay.weekdayCycle}",
-                        icon = Icons.Rounded.CalendarMonth,
-                        onClick = { onNavigate(AppRoute.KalenderLiturgi) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+
 
         // 6. Latest Announcement Card
         val latest = announcements.firstOrNull()
@@ -615,108 +607,7 @@ fun BerandaScreen(
         }
     }
 
-    // Modal Sheet: Liturgical Explanation ("Lihat keterangan")
-    if (showLiturgicalDetail) {
-        ModalBottomSheet(
-            onDismissRequest = { showLiturgicalDetail = false },
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-                    .padding(bottom = 28.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = extra.liturgical.heroFill
-                ) {
-                    Text(
-                        text = "${liturgicalDay.rank} · Warna $colorLabel",
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = extra.liturgical.heroInk,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = feastTitle,
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${liturgicalDay.formattedDateId} · Tahun ${liturgicalDay.sundayCycle} / Siklus ${liturgicalDay.weekdayCycle}",
-                    fontFamily = InterFontFamily,
-                    fontSize = 13.sp,
-                    color = extra.activeAccent
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = reading?.explanation?.ifBlank { liturgicalDay.explanation } ?: liturgicalDay.explanation,
-                    fontFamily = LiterataFontFamily,
-                    fontSize = 15.sp,
-                    lineHeight = 24.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "Arti Warna Liturgi: ${extra.liturgical.meaningId}",
-                    fontFamily = InterFontFamily,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (saint != null) {
-                    Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = extra.border)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Santo/Santa Hari Ini",
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = extra.activeAccent
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa),
-                        fontFamily = LoraFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = pickLocalized(language, saint.bioBt, saint.bioId, saint.bioEn, saint.bioLa),
-                        fontFamily = InterFontFamily,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = {
-                        showLiturgicalDetail = false
-                        onNavigate(AppRoute.KalenderLiturgi)
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = extra.activeAccent,
-                        contentColor = extra.onActiveAccent
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("Buka Kalender Liturgi Bulanan", fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
+
 
     // Modal Sheet: Reading Detail Popup (Bacaan I / Mazmur / Bacaan II / Injil)
     activeReadingPopup?.let { popup ->
@@ -825,54 +716,4 @@ private fun ReadingListRow(
     }
 }
 
-@Composable
-private fun QuickShortcutCard(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val extra = LocalSanctuaryColors.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, extra.border),
-        modifier = modifier
-            .defaultMinSize(minHeight = 76.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(extra.activeAccent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = extra.activeAccent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = title,
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    fontFamily = InterFontFamily,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
+

@@ -263,3 +263,29 @@ data class ProgressModel(
     val totalSteps: Long = 9L,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class MediaAssetModel(
+    @DocumentId val id: String = "",
+    val targetKey: String = "",
+    val category: String = "CALENDAR_DAY",
+    val label: String = "",
+    val photoUrl: String = "",
+    val published: Boolean = true,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SheetCellBindingModel(
+    @DocumentId val id: String = "",
+    val targetKey: String = "",
+    val cellRef: String = "",
+    val gid: String = "0",
+    val sheetUrl: String = "",
+    val label: String = "",
+    val resolvedValue: String = "",
+    val published: Boolean = true,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

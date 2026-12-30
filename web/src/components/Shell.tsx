@@ -51,9 +51,40 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
 }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
 
-  const heading = (label: string) => (
+  const heading1 = (label: string, target?: AppRoute, icon?: React.ReactNode) => {
+    const active = target ? isSameKind(route, target) : false;
+    if (target) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate(target);
+            onClose();
+          }}
+          className="w-full flex items-center gap-2.5 px-3 pt-4 pb-2 rounded-xl text-left font-display text-[17px] font-bold tracking-tight transition cursor-pointer hover:opacity-90"
+          style={{
+            color: accent,
+            backgroundColor: active ? `${accent}18` : 'transparent',
+          }}
+        >
+          {icon && <span className="shrink-0">{icon}</span>}
+          <span className="leading-snug">{label}</span>
+        </button>
+      );
+    }
+    return (
+      <div
+        className="px-3 pt-5 pb-1 font-display text-[17px] font-bold tracking-tight leading-snug"
+        style={{ color: accent }}
+      >
+        {label}
+      </div>
+    );
+  };
+
+  const heading2 = (label: string) => (
     <div
-      className="px-3 pt-5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
+      className="px-4 pt-2 pb-1 text-[12px] font-semibold tracking-wide"
       style={{ color: 'var(--text-muted)' }}
     >
       {label}
@@ -69,14 +100,14 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
           onNavigate(target);
           onClose();
         }}
-        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition cursor-pointer"
+        className="w-full flex items-center gap-3 pl-5 pr-3 py-2 rounded-xl text-left text-[13.5px] transition cursor-pointer"
         style={{
           backgroundColor: active ? `${accent}22` : 'transparent',
           color: active ? accent : 'var(--text)',
-          fontWeight: active ? 600 : 500,
+          fontWeight: active ? 600 : 400,
         }}
       >
-        <span className="shrink-0 opacity-90">{icon}</span>
+        <span className="shrink-0 opacity-85">{icon}</span>
         <span className="truncate">{label}</span>
       </button>
     );
@@ -102,42 +133,43 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
         </button>
       </div>
 
-      <div className="mt-3 space-y-0.5">
-        {item('Beranda', <Home size={18} />, { kind: 'beranda' })}
+      <div className="mt-2 space-y-0.5">
+        {heading1('Beranda', { kind: 'beranda' }, <Home size={18} />)}
 
-        {heading('Firman Allah')}
-        {item('Kitab Suci Perjanjian Lama', <BookOpen size={17} />, { kind: 'alkitab', testament: 'OT' })}
-        {item('Kitab Suci Deutrokanonika', <BookOpen size={17} />, { kind: 'alkitab', testament: 'DEUTERO' })}
-        {item('Kitab Suci Perjanjian Baru', <BookOpen size={17} />, { kind: 'alkitab', testament: 'NT' })}
+        {heading1('Firman Allah')}
+        {item('Kitab Suci Perjanjian Lama', <BookOpen size={16} />, { kind: 'alkitab', testament: 'OT' })}
+        {item('Kitab Suci Deutrokanonika', <BookOpen size={16} />, { kind: 'alkitab', testament: 'DEUTERO' })}
+        {item('Kitab Suci Perjanjian Baru', <BookOpen size={16} />, { kind: 'alkitab', testament: 'NT' })}
 
-        {heading('Kalender Liturgi')}
-        {item('Kalender Liturgi', <Calendar size={17} />, { kind: 'kalender' })}
+        {heading1('Kalender Liturgi', { kind: 'kalender' }, <Calendar size={18} />)}
 
-        {heading('Ibadat')}
-        {item('Kumpulan Doa', <Heart size={17} />, { kind: 'doa', filter: 'KUMPULAN_DOA', title: 'Kumpulan Doa' })}
-        {item('Doa Rosario', <Sparkles size={17} />, { kind: 'doa', filter: 'ROSARY', title: 'Doa Rosario' })}
-        {item('Doa Novena', <Sparkles size={17} />, { kind: 'doa', filter: 'NOVENA', title: 'Doa Novena' })}
-        {item('Tata Perayaan Ekaristi', <Church size={17} />, { kind: 'ibadat', guideType: 'EUKARISTI', title: 'Tata Perayaan Ekaristi' })}
-        {item('Tata Perayaan Liturgi Sabda', <Church size={17} />, { kind: 'ibadat', guideType: 'LITURGI_SABDA', title: 'Tata Perayaan Liturgi Sabda' })}
-        {item('Teks Misa', <Cross size={17} />, { kind: 'ibadat', guideType: 'TEKS_MISA', title: 'Teks Misa' })}
+        {heading1('Ibadat')}
+        {item('Kumpulan Doa', <Heart size={16} />, { kind: 'doa', filter: 'KUMPULAN_DOA', title: 'Kumpulan Doa' })}
+        {item('Doa Rosario', <Sparkles size={16} />, { kind: 'doa', filter: 'ROSARY', title: 'Doa Rosario' })}
+        {item('Doa Novena', <Sparkles size={16} />, { kind: 'doa', filter: 'NOVENA', title: 'Doa Novena' })}
+        {item('Tata Perayaan Ekaristi', <Church size={16} />, { kind: 'ibadat', guideType: 'EUKARISTI', title: 'Tata Perayaan Ekaristi' })}
+        {item('Tata Perayaan Liturgi Sabda', <Church size={16} />, { kind: 'ibadat', guideType: 'LITURGI_SABDA', title: 'Tata Perayaan Liturgi Sabda' })}
+        {item('Teks Misa', <Cross size={16} />, { kind: 'ibadat', guideType: 'TEKS_MISA', title: 'Teks Misa' })}
 
-        {heading('Magisterium dan Ajaran Gereja Katolik')}
-        {item('Munus Docendi', <BookOpen size={17} />, { kind: 'magisterium', munus: 'DOCENDI' })}
-        {item('Munus Regendi', <Scale size={17} />, { kind: 'magisterium', munus: 'REGENDI' })}
-        {item('Munus Sanctificandi', <Cross size={17} />, { kind: 'magisterium', munus: 'SANCTIFICANDI' })}
+        {heading1('Magisterium dan Ajaran Gereja Katolik')}
+        {heading2('Munus Docendi')}
+        {item('Doctrine & Katekismus', <BookOpen size={16} />, { kind: 'magisterium', munus: 'DOCENDI' })}
+        {heading2('Munus Regendi')}
+        {item('Hukum Kanonik & Pastoral', <Scale size={16} />, { kind: 'magisterium', munus: 'REGENDI' })}
+        {heading2('Munus Sanctificandi')}
+        {item('Liturgi & Sakramen', <Cross size={16} />, { kind: 'magisterium', munus: 'SANCTIFICANDI' })}
 
-        {heading('Buku Lagu')}
-        {item('Puji Syukur', <Music size={17} />, { kind: 'lagu', book: 'PUJI_SYUKUR' })}
-        {item('Madah Bakti', <Music size={17} />, { kind: 'lagu', book: 'MADAH_BAKTI' })}
-        {item('Buku Ende dohot Tangiang Katolik (BETK)', <Music size={17} />, { kind: 'lagu', book: 'BETK' })}
+        {heading1('Buku Lagu')}
+        {item('Puji Syukur', <Music size={16} />, { kind: 'lagu', book: 'PUJI_SYUKUR' })}
+        {item('Madah Bakti', <Music size={16} />, { kind: 'lagu', book: 'MADAH_BAKTI' })}
+        {item('Buku Ende dohot Tangiang Katolik (BETK)', <Music size={16} />, { kind: 'lagu', book: 'BETK' })}
 
-        {heading('Pengumuman')}
-        {item('Pengumuman', <Megaphone size={17} />, { kind: 'pengumuman' })}
+        {heading1('Pengumuman', { kind: 'pengumuman' }, <Megaphone size={18} />)}
 
-        {heading('Aplikasi')}
-        {item('Pengaturan', <Settings size={17} />, { kind: 'pengaturan' })}
-        {item('Pengembang Aplikasi', <Info size={17} />, { kind: 'pengembang' })}
-        {item('Persembahan Kasih', <Heart size={17} />, { kind: 'persembahan' })}
+        {heading1('Aplikasi')}
+        {item('Pengaturan', <Settings size={16} />, { kind: 'pengaturan' })}
+        {item('Pengembang Aplikasi', <Info size={16} />, { kind: 'pengembang' })}
+        {item('Persembahan Kasih', <Heart size={16} />, { kind: 'persembahan' })}
 
         {isAdmin && !previewAsReader && (
           <div className="pt-4">

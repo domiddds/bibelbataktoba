@@ -1,18 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
   Calendar,
   ChevronRight,
-  Church,
   Headphones,
   LogIn,
   LogOut,
   Megaphone,
   Menu,
   Moon,
-  Music,
-  Palette,
   RefreshCw,
   Search,
   Share2,
@@ -136,6 +133,8 @@ interface BerandaProps {
   dailyVerse: BibleVerse | null;
   announcements: Announcement[];
   favoriteIds: Set<string>;
+  mediaByKey: Record<string, string>;
+  cellsByKey: Record<string, string>;
   userName: string;
   userPhoto: string | null;
   onOpenMenu: () => void;
@@ -155,6 +154,8 @@ export const BerandaView: React.FC<BerandaProps> = ({
   dailyVerse,
   announcements,
   favoriteIds,
+  mediaByKey,
+  cellsByKey,
   userName,
   userPhoto,
   onOpenMenu,
@@ -164,7 +165,6 @@ export const BerandaView: React.FC<BerandaProps> = ({
 }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
-  const [showLiturgyModal, setShowLiturgyModal] = useState(false);
   const [readingPopup, setReadingPopup] = useState<{ label: string; ref: string; text: string } | null>(null);
   const [speaking, setSpeaking] = useState(false);
 
@@ -184,9 +184,15 @@ export const BerandaView: React.FC<BerandaProps> = ({
         : language === 'la'
           ? palette.labelLa
           : palette.labelId;
-  const feastTitle = reading
-    ? pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
-    : liturgicalDay.defaultTitleId;
+  const feastTitle =
+    cellsByKey['beranda.title_id'] ||
+    (reading
+      ? pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
+      : liturgicalDay.defaultTitleId);
+  const displayedDateLabel = cellsByKey['beranda.date_label'] || liturgicalDay.formattedDateId;
+  const heroRank = reading?.rank || liturgicalDay.rank;
+  const heroBannerUrl = mediaByKey['home:hero'] || '';
+  const dayPhotoUrl = mediaByKey[`day:${liturgicalDay.dateKey}`] || cellsByKey[`photo.day.${liturgicalDay.dateKey}`] || liturgicalDay.feastArtUrl;
 
   const initials = userName
     .split(' ')
@@ -234,7 +240,7 @@ export const BerandaView: React.FC<BerandaProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Greeting Header matching reference mockup */}
+      {/* Greeting Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -263,47 +269,69 @@ export const BerandaView: React.FC<BerandaProps> = ({
         </button>
       </div>
 
+      {/* Optional admin-managed Beranda banner (skipped if empty) */}
+      {heroBannerUrl && (
+        <img
+          src={heroBannerUrl}
+          alt={feastTitle}
+          className="w-full h-44 object-cover rounded-[22px] border"
+          style={{ borderColor: 'var(--border)' }}
+        />
+      )}
+
       {/* Hero Liturgical Calendar Card */}
       <div
-        onClick={() => setShowLiturgyModal(true)}
+        onClick={() => onNavigate({ kind: 'kalender' })}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && setShowLiturgyModal(true)}
+        onKeyDown={(e) => e.key === 'Enter' && onNavigate({ kind: 'kalender' })}
         className="rounded-[26px] p-6 cursor-pointer transition hover:brightness-[0.98]"
         style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: palette.heroAccentDot }}
+              />
+              <span
+                className="text-xs font-bold uppercase tracking-[0.1em]"
+                style={{ color: palette.heroInkMuted }}
+              >
+                Kalender Liturgi
+              </span>
+            </div>
+            <p className="text-[11px] font-medium mt-0.5 pl-4" style={{ color: palette.heroInkMuted }}>
+              Tahun {liturgicalDay.sundayCycle} • Siklus {liturgicalDay.weekdayCycle}
+            </p>
+          </div>
           <span
-            className="w-2.5 h-2.5 rounded-full shrink-0"
-            style={{ backgroundColor: palette.heroAccentDot }}
-          />
-          <span
-            className="text-xs font-bold uppercase tracking-[0.1em]"
-            style={{ color: palette.heroInkMuted }}
+            className="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold"
+            style={{ backgroundColor: `${palette.heroInk}1C`, color: palette.heroInk }}
           >
-            Kalender Liturgi
+            {heroRank} • Warna {colorLabel}
           </span>
         </div>
-        <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight mt-3.5">
+
+        <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight mt-4">
           {feastTitle}
         </h2>
-        <p className="text-[15px] mt-3">{liturgicalDay.formattedDateId}</p>
-        <p className="text-sm mt-1.5 inline-flex items-center gap-2" style={{ color: palette.heroInkMuted }}>
-          <Palette size={15} style={{ color: palette.heroAccentDot }} />
-          Warna liturgi {colorLabel}
-        </p>
+        <p className="text-[15px] mt-2.5">{displayedDateLabel}</p>
 
         {/* Saint, feast, or celebration of the day based on Calendarium Romanum */}
         <div
           className="mt-4 rounded-2xl p-2.5 flex items-center gap-3"
           style={{ backgroundColor: `${palette.heroInk}14` }}
         >
-          <img
-            src={liturgicalDay.feastArtUrl}
-            alt={saint ? pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa) : liturgicalDay.romanCelebrationId}
-            className="w-14 h-14 rounded-xl object-cover shrink-0 border"
-            style={{ borderColor: `${palette.heroInk}38` }}
-          />
+          {dayPhotoUrl && (
+            <img
+              src={dayPhotoUrl}
+              alt={saint ? pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa) : liturgicalDay.romanCelebrationId}
+              className="w-14 h-14 rounded-xl object-cover shrink-0 border"
+              style={{ borderColor: `${palette.heroInk}38` }}
+            />
+          )}
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: palette.heroInkMuted }}>
               {saint?.rank || liturgicalDay.rank}
@@ -312,10 +340,6 @@ export const BerandaView: React.FC<BerandaProps> = ({
               {saint ? pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa) : liturgicalDay.romanCelebrationId || feastTitle}
             </p>
           </div>
-        </div>
-
-        <div className="mt-3.5">
-          <span className="text-sm font-medium underline underline-offset-4">Lihat keterangan</span>
         </div>
       </div>
 
@@ -360,7 +384,10 @@ export const BerandaView: React.FC<BerandaProps> = ({
 
       {/* Ayat Hari Ini */}
       {dailyVerse && (() => {
-        const text = pickLocalized(language, dailyVerse.textBt, dailyVerse.textId, dailyVerse.textEn, dailyVerse.textLa);
+        const cellOverride = cellsByKey[`verse.${dailyVerse.id}.${language}`];
+        const text =
+          cellOverride ||
+          pickLocalized(language, dailyVerse.textBt, dailyVerse.textId, dailyVerse.textEn, dailyVerse.textLa);
         const citation = `${dailyVerse.bookCode} ${dailyVerse.chapter}:${dailyVerse.verse}`;
         const saved = favoriteIds.has(`VERSE_${dailyVerse.id}`);
         return (
@@ -400,50 +427,6 @@ export const BerandaView: React.FC<BerandaProps> = ({
         );
       })()}
 
-      {/* Quick Worship Shortcuts */}
-      <div className="grid grid-cols-2 gap-3">
-        {[
-          {
-            title: liturgicalDay.isEasterSeason ? 'Regina Caeli' : 'Angelus',
-            sub: '06 · 12 · 18',
-            icon: <Church size={18} />,
-            target: { kind: 'doa' as const, filter: 'KUMPULAN_DOA' as const, title: 'Kumpulan Doa' },
-          },
-          {
-            title: 'Teks Misa',
-            sub: '4 Bahasa',
-            icon: <Church size={18} />,
-            target: { kind: 'ibadat' as const, guideType: 'TEKS_MISA' as const, title: 'Teks Misa' },
-          },
-          {
-            title: 'Buku Lagu BETK',
-            sub: 'PS · MB · BETK',
-            icon: <Music size={18} />,
-            target: { kind: 'lagu' as const, book: 'BETK' as const },
-          },
-          {
-            title: 'Kalender Liturgi',
-            sub: `Thn ${liturgicalDay.sundayCycle} / ${liturgicalDay.weekdayCycle}`,
-            icon: <Calendar size={18} />,
-            target: { kind: 'kalender' as const },
-          },
-        ].map((s) => (
-          <button
-            key={s.title}
-            type="button"
-            onClick={() => onNavigate(s.target)}
-            className="rounded-2xl border p-4 text-left hover:opacity-90 transition cursor-pointer"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div style={{ color: accent }}>{s.icon}</div>
-            <p className="font-display font-bold text-base mt-2">{s.title}</p>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {s.sub}
-            </p>
-          </button>
-        ))}
-      </div>
-
       {/* Latest Announcement */}
       {announcements[0] && (
         <button
@@ -460,52 +443,6 @@ export const BerandaView: React.FC<BerandaProps> = ({
             {announcements[0].body}
           </p>
         </button>
-      )}
-
-      {/* Modal: Liturgical Explanation */}
-      {showLiturgyModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setShowLiturgyModal(false)}>
-          <div
-            className="w-full max-w-lg rounded-3xl border p-6 space-y-3 max-h-[85vh] overflow-y-auto"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span
-                className="px-3 py-1 rounded-full text-xs font-bold"
-                style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}
-              >
-                {liturgicalDay.rank} · Warna {colorLabel}
-              </span>
-              <button type="button" onClick={() => setShowLiturgyModal(false)} className="p-1.5 cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-            <h3 className="font-display font-bold text-2xl">{feastTitle}</h3>
-            <p className="text-xs font-semibold" style={{ color: accent }}>
-              {liturgicalDay.formattedDateId} · Tahun {liturgicalDay.sundayCycle} / Siklus {liturgicalDay.weekdayCycle}
-            </p>
-            <p className="font-reading text-sm leading-relaxed">
-              {reading?.explanation || liturgicalDay.explanation}
-            </p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Arti Warna Liturgi: {palette.meaningId}
-            </p>
-            {saint && (
-              <div className="pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
-                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
-                  Santo / Santa Hari Ini
-                </p>
-                <p className="font-display font-bold mt-1">
-                  {pickLocalized(language, saint.nameBt, saint.nameId, saint.nameEn, saint.nameLa)}
-                </p>
-                <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  {pickLocalized(language, saint.bioBt, saint.bioId, saint.bioEn, saint.bioLa)}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
       )}
 
       {/* Modal: Reading Detail */}
@@ -744,17 +681,26 @@ export const BibleView: React.FC<{
 export const SimpleCollectionView: React.FC<{
   title: string;
   subtitle: string;
-  items: { id: string; badge?: string; title: string; body: string; footer?: string }[];
+  bannerUrl?: string;
+  items: { id: string; badge?: string; title: string; body: string; footer?: string; photoUrl?: string }[];
   palette: LiturgicalPalette;
   darkTheme: boolean;
   onOpenMenu: () => void;
   extra?: React.ReactNode;
-}> = ({ title, subtitle, items, palette, darkTheme, onOpenMenu, extra }) => {
+}> = ({ title, subtitle, bannerUrl, items, palette, darkTheme, onOpenMenu, extra }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   return (
     <div className="space-y-4">
       <PageHeader title={title} subtitle={subtitle} onOpenMenu={onOpenMenu} accent={accent} />
       {extra}
+      {bannerUrl && (
+        <img
+          src={bannerUrl}
+          alt={title}
+          className="w-full h-44 object-cover rounded-2xl border"
+          style={{ borderColor: 'var(--border)' }}
+        />
+      )}
       <div className="space-y-3">
         {items.map((it) => (
           <article
@@ -762,6 +708,13 @@ export const SimpleCollectionView: React.FC<{
             className="rounded-2xl border p-5 space-y-2"
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
+            {it.photoUrl && (
+              <img
+                src={it.photoUrl}
+                alt={it.title}
+                className="w-full h-44 object-cover rounded-xl mb-2"
+              />
+            )}
             {it.badge && (
               <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: accent }}>
                 {it.badge}
@@ -790,18 +743,23 @@ export const KalenderView: React.FC<{
   selectedDay: LiturgicalDayInfo;
   readings: DailyReading[];
   saints: Saint[];
+  mediaByKey: Record<string, string>;
+  cellsByKey: Record<string, string>;
   language: AppLanguage;
   onSelectDate: (y: number, m: number, d: number) => void;
   palette: LiturgicalPalette;
   darkTheme: boolean;
   onOpenMenu: () => void;
   onToast: (m: string) => void;
-}> = ({ selectedDay, readings, saints, language, onSelectDate, palette, darkTheme, onOpenMenu, onToast }) => {
+}> = ({ selectedDay, readings, saints, mediaByKey, cellsByKey, language, onSelectDate, palette, darkTheme, onOpenMenu, onToast }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const [ym, setYm] = useState({ year: selectedDay.year, month: selectedDay.month });
   const [showMonthMenu, setShowMonthMenu] = useState(false);
-  const [activePopup, setActivePopup] = useState<{ title: string; ref: string; body: string; audio: boolean } | null>(null);
+  const [activePopup, setActivePopup] = useState<{ title: string; ref: string; body: string; audio: boolean; photoUrl?: string } | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const programmaticScrollRef = useRef(false);
 
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -811,6 +769,49 @@ export const KalenderView: React.FC<{
     year: 'numeric',
   });
   const monthShortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  const centerDay = (dayNum: number, behavior: ScrollBehavior = 'smooth') => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const el = strip.querySelector<HTMLButtonElement>(`[data-day="${dayNum}"]`);
+    if (!el) return;
+    programmaticScrollRef.current = true;
+    const targetLeft = el.offsetLeft - (strip.clientWidth - el.clientWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, targetLeft), behavior });
+    window.setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, behavior === 'smooth' ? 350 : 80);
+  };
+
+  useEffect(() => {
+    if (selectedDay.year === ym.year && selectedDay.month === ym.month) {
+      centerDay(selectedDay.day, 'auto');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ym.year, ym.month]);
+
+  const handleStripScroll = () => {
+    if (programmaticScrollRef.current) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      const strip = stripRef.current;
+      if (!strip) return;
+      const centerX = strip.scrollLeft + strip.clientWidth / 2;
+      let closestDay = selectedDay.day;
+      let minDist = Number.POSITIVE_INFINITY;
+      strip.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((el) => {
+        const elCenter = el.offsetLeft + el.clientWidth / 2;
+        const dist = Math.abs(elCenter - centerX);
+        if (dist < minDist) {
+          minDist = dist;
+          closestDay = Number(el.dataset.day);
+        }
+      });
+      if (closestDay !== selectedDay.day || ym.year !== selectedDay.year || ym.month !== selectedDay.month) {
+        onSelectDate(ym.year, ym.month, closestDay);
+      }
+    }, 90);
+  };
 
   const dayReading = readings.find((r) => r.dateKey === selectedDay.dateKey) || null;
   const daySaint = saints.find((s) => s.month === selectedDay.month && s.day === selectedDay.day) || null;
@@ -825,6 +826,8 @@ export const KalenderView: React.FC<{
         : language === 'la'
           ? palette.labelLa
           : palette.labelId;
+  const dayDetailExplanation = cellsByKey['liturgy.explanation'] || dayReading?.explanation || selectedDay.explanation;
+  const dayCustomPhoto = mediaByKey[`day:${selectedDay.dateKey}`] || cellsByKey[`photo.day.${selectedDay.dateKey}`] || '';
 
   const acclamation = selectedDay.seasonNameId.toLowerCase().includes('prapaskah')
     ? 'S: Terpujilah Kristus Tuhan, Raja mulia dan kekal.\nU: Terpujilah Kristus Tuhan, Raja mulia dan kekal.'
@@ -833,17 +836,17 @@ export const KalenderView: React.FC<{
   const readingItems = dayReading
     ? [
         ...(dayReading.firstRef
-          ? [{ title: 'Bacaan I', ref: dayReading.firstRef, body: dayReading.firstText, audio: true }]
+          ? [{ title: 'Bacaan I', ref: dayReading.firstRef, body: dayReading.firstText, audio: true, photoUrl: mediaByKey[`reading:${selectedDay.dateKey}:first`] || '' }]
           : []),
         ...(dayReading.psalmRef
-          ? [{ title: 'Mazmur Tanggapan', ref: dayReading.psalmRef, body: dayReading.psalmText, audio: false }]
+          ? [{ title: 'Mazmur Tanggapan', ref: dayReading.psalmRef, body: dayReading.psalmText, audio: false, photoUrl: mediaByKey[`reading:${selectedDay.dateKey}:psalm`] || '' }]
           : []),
-        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false },
+        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false, photoUrl: '' },
         ...(dayReading.secondRef
-          ? [{ title: 'Bacaan II', ref: dayReading.secondRef, body: dayReading.secondText, audio: true }]
+          ? [{ title: 'Bacaan II', ref: dayReading.secondRef, body: dayReading.secondText, audio: true, photoUrl: mediaByKey[`reading:${selectedDay.dateKey}:second`] || '' }]
           : []),
         ...(dayReading.gospelRef
-          ? [{ title: 'Bacaan Injil', ref: dayReading.gospelRef, body: dayReading.gospelText, audio: true }]
+          ? [{ title: 'Bacaan Injil', ref: dayReading.gospelRef, body: dayReading.gospelText, audio: true, photoUrl: mediaByKey[`reading:${selectedDay.dateKey}:gospel`] || '' }]
           : []),
       ]
     : [
@@ -852,8 +855,9 @@ export const KalenderView: React.FC<{
           ref: `Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`,
           body: `Bacaan untuk ${selectedDay.formattedDateId} belum diimpor. Admin dapat menambahkannya lewat Admin Studio.`,
           audio: false,
+          photoUrl: mediaByKey[`reading:${selectedDay.dateKey}:first`] || '',
         },
-        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false },
+        { title: 'Bait Pengantar Injil', ref: '', body: acclamation, audio: false, photoUrl: '' },
       ];
 
   const handleToggleAudio = () => {
@@ -886,7 +890,7 @@ export const KalenderView: React.FC<{
     <div className="space-y-4">
       <PageHeader
         title="Kalender Liturgi"
-        subtitle={`Tahun ${selectedDay.sundayCycle} · Siklus ${selectedDay.weekdayCycle}`}
+        subtitle={`Tahun ${selectedDay.sundayCycle} • Siklus ${selectedDay.weekdayCycle}`}
         onOpenMenu={onOpenMenu}
         accent={accent}
         right={
@@ -914,8 +918,12 @@ export const KalenderView: React.FC<{
         <button
           type="button"
           onClick={() => {
-            setYm({ year: today.getFullYear(), month: today.getMonth() + 1 });
-            onSelectDate(today.getFullYear(), today.getMonth() + 1, today.getDate());
+            const y = today.getFullYear();
+            const m = today.getMonth() + 1;
+            const d = today.getDate();
+            setYm({ year: y, month: m });
+            onSelectDate(y, m, d);
+            window.setTimeout(() => centerDay(d, 'smooth'), 60);
           }}
           className="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer"
           style={{ backgroundColor: 'var(--text)', color: 'var(--bg)' }}
@@ -961,8 +969,16 @@ export const KalenderView: React.FC<{
         )}
       </div>
 
-      {/* Horizontally scrollable date strip */}
-      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
+      {/* Center-snapping scrollable date strip — no scroll buttons or scrollbar */}
+      <div
+        ref={stripRef}
+        onScroll={handleStripScroll}
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar py-2 -mx-2"
+        style={{
+          scrollSnapType: 'x mandatory',
+          paddingInline: 'calc(50% - 32px)',
+        }}
+      >
         {Array.from({ length: daysInMonth }).map((_, idx) => {
           const d = idx + 1;
           const info = liturgicalInfoFor(ym.year, ym.month, d);
@@ -972,40 +988,72 @@ export const KalenderView: React.FC<{
           return (
             <button
               key={info.dateKey}
+              data-day={d}
               type="button"
-              onClick={() => onSelectDate(info.year, info.month, info.day)}
-              className="w-12 h-[72px] shrink-0 rounded-2xl flex flex-col items-center justify-center gap-1 transition cursor-pointer"
+              onClick={() => {
+                onSelectDate(info.year, info.month, info.day);
+                centerDay(info.day, 'smooth');
+              }}
+              className={`shrink-0 rounded-2xl flex flex-col items-center justify-center transition-all duration-200 cursor-pointer ${
+                isSelected ? 'w-16 h-[86px] shadow-lg' : 'w-11 h-[64px] opacity-80 hover:opacity-100'
+              }`}
               style={{
+                scrollSnapAlign: 'center',
                 backgroundColor: isSelected ? p.heroFill : 'transparent',
                 color: isSelected ? p.heroInk : isToday ? accent : 'var(--text)',
                 border: !isSelected && isToday ? `1.5px solid ${accent}AA` : '1.5px solid transparent',
               }}
             >
-              <span className="text-[10px] font-bold opacity-80">{info.shortDayId}</span>
-              <span className="text-lg font-bold leading-none">{info.day}</span>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isSelected ? p.heroAccentDot : p.calendarDot }} />
+              <span className={`${isSelected ? 'text-[11px]' : 'text-[9.5px]'} font-bold opacity-85`}>
+                {info.shortDayId}
+              </span>
+              <span className={`${isSelected ? 'text-2xl mt-0.5' : 'text-base'} font-bold leading-none`}>
+                {info.day}
+              </span>
+              <span
+                className={`${isSelected ? 'w-2 h-2 mt-1.5' : 'w-1.5 h-1.5 mt-1'} rounded-full`}
+                style={{ backgroundColor: isSelected ? p.heroAccentDot : p.calendarDot }}
+              />
             </button>
           );
         })}
       </div>
 
-      {/* Dynamic Hero Liturgical Card with Mulai baca | Dengarkan */}
+      {/* Dynamic Hero Liturgical Card — explanation & Arti Warna moved here; no repetitive eyebrow */}
       <div className="rounded-[26px] overflow-hidden" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
-        <div className="p-6 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: palette.heroAccentDot }} />
-            <span className="text-xs font-bold uppercase tracking-[0.1em]" style={{ color: palette.heroInkMuted }}>
-              Kalender Liturgi
+        <div className="p-6 space-y-3">
+          {dayCustomPhoto && (
+            <img
+              src={dayCustomPhoto}
+              alt={feastTitle}
+              className="w-full h-44 object-cover rounded-2xl mb-1"
+            />
+          )}
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">{feastTitle}</h2>
+            <span
+              className="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold"
+              style={{ backgroundColor: `${palette.heroInk}1C`, color: palette.heroInk }}
+            >
+              {dayReading?.rank || selectedDay.rank} • {colorLabel}
             </span>
           </div>
-          <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">{feastTitle}</h2>
-          <p className="text-sm">{selectedDay.formattedDateId}</p>
-          <p className="text-sm inline-flex items-center gap-2" style={{ color: palette.heroInkMuted }}>
-            <Palette size={15} style={{ color: palette.heroAccentDot }} />
-            Warna liturgi {colorLabel}
+          <p className="text-sm font-medium">{selectedDay.formattedDateId}</p>
+          {dayDetailExplanation && (
+            <p className="font-reading text-sm leading-relaxed opacity-95">{dayDetailExplanation}</p>
+          )}
+          <p className="text-xs leading-relaxed" style={{ color: palette.heroInkMuted }}>
+            <strong>Arti Warna Liturgi:</strong> {palette.meaningId}
           </p>
           {daySaint && (
-            <p className="text-xs font-semibold opacity-90">Peringatan: {pickLocalized(language, daySaint.nameBt, daySaint.nameId, daySaint.nameEn, daySaint.nameLa)}</p>
+            <div className="pt-2 border-t text-xs space-y-1" style={{ borderColor: `${palette.heroInk}28` }}>
+              <p className="font-bold">
+                Peringatan: {pickLocalized(language, daySaint.nameBt, daySaint.nameId, daySaint.nameEn, daySaint.nameLa)}
+              </p>
+              <p className="opacity-90 leading-relaxed">
+                {pickLocalized(language, daySaint.bioBt, daySaint.bioId, daySaint.bioEn, daySaint.bioLa)}
+              </p>
+            </div>
           )}
         </div>
         <div className="grid grid-cols-2 border-t divide-x" style={{ borderColor: `${palette.heroInk}33` }}>
@@ -1039,6 +1087,13 @@ export const KalenderView: React.FC<{
             className="w-full text-left rounded-3xl border p-5 space-y-2 hover:opacity-90 transition cursor-pointer"
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
+            {item.photoUrl && (
+              <img
+                src={item.photoUrl}
+                alt={item.title}
+                className="w-full h-40 object-cover rounded-2xl mb-1"
+              />
+            )}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-bold text-base">{item.title}</p>

@@ -23,11 +23,14 @@ import type {
   FavoriteItem,
   Hymn,
   MagisteriumDoc,
+  MediaAsset,
   Prayer,
   Saint,
+  SheetCellBinding,
   SheetSource,
   WorshipStep,
 } from './types';
+import { validateHttpsImageUrl } from './sheets';
 
 function requireDb() {
   if (!db) {
@@ -62,6 +65,8 @@ export interface LoadedLibrary {
   hymns: Hymn[];
   announcements: Announcement[];
   appConfig: AppConfig | null;
+  mediaAssets: MediaAsset[];
+  sheetCells: SheetCellBinding[];
 }
 
 export async function loadAllPublishedContent(): Promise<LoadedLibrary> {
@@ -78,6 +83,8 @@ export async function loadAllPublishedContent(): Promise<LoadedLibrary> {
     hymnsSnap,
     annsSnap,
     cfgSnap,
+    mediaSnap,
+    cellsSnap,
   ] = await Promise.all([
     getDocs(query(collection(firestore, 'bible_books'), where('published', '==', true))),
     getDocs(query(collection(firestore, 'bible_verses'), where('published', '==', true))),
@@ -89,6 +96,8 @@ export async function loadAllPublishedContent(): Promise<LoadedLibrary> {
     getDocs(query(collection(firestore, 'hymns'), where('published', '==', true))),
     getDocs(query(collection(firestore, 'announcements'), where('published', '==', true))),
     getDoc(doc(firestore, 'app_config', 'public')),
+    getDocs(query(collection(firestore, 'media_assets'), where('published', '==', true))),
+    getDocs(query(collection(firestore, 'sheet_cells'), where('published', '==', true))),
   ]);
 
   return {
@@ -122,6 +131,12 @@ export async function loadAllPublishedContent(): Promise<LoadedLibrary> {
     appConfig: cfgSnap.exists()
       ? { id: cfgSnap.id, ...(cfgSnap.data() as Omit<AppConfig, 'id'>) }
       : null,
+    mediaAssets: mediaSnap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<MediaAsset, 'id'>) }))
+      .sort((a, b) => a.targetKey.localeCompare(b.targetKey)),
+    sheetCells: cellsSnap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<SheetCellBinding, 'id'>) }))
+      .sort((a, b) => a.targetKey.localeCompare(b.targetKey)),
   };
 }
 
@@ -248,6 +263,57 @@ export async function saveAppConfigCloud(config: AppConfig): Promise<void> {
     published: true,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function saveMediaAssetCloud(
+  targetKey: string,
+  category: string,
+  label: string,
+  rawPhotoUrl: string
+): Promise<void> {
+  const firestore = requireDb();
+  const validated = validateHttpsImageUrl(rawPhotoUrl);
+  if (validated === null) {
+    throw new Error('URL foto harus diawali https:// (atau kosongkan untuk menghapus).');
+  }
+  const id = sanitizeId(targetKey);
+  if (!validated) {
+    await deleteDoc(doc(firestore, 'media_assets', id));
+    return;
+  }
+  await setDoc(doc(firestore, 'media_assets', id), {
+    targetKey: targetKey.trim().slice(0, 120),
+    category: (category || 'CALENDAR_DAY').slice(0, 40),
+    label: (label || targetKey).slice(0, 160),
+    photoUrl: validated,
+    published: true,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteMediaAssetCloud(targetKey: string): Promise<void> {
+  const firestore = requireDb();
+  await deleteDoc(doc(firestore, 'media_assets', sanitizeId(targetKey)));
+}
+
+export async function saveSheetCellCloud(binding: Omit<SheetCellBinding, 'id'>): Promise<void> {
+  const firestore = requireDb();
+  const id = sanitizeId(binding.targetKey);
+  await setDoc(doc(firestore, 'sheet_cells', id), {
+    targetKey: binding.targetKey.trim().slice(0, 120),
+    sheetUrl: binding.sheetUrl.trim().slice(0, 1000),
+    gid: (binding.gid || '0').trim().slice(0, 24),
+    cellRef: binding.cellRef.trim().toUpperCase().slice(0, 16),
+    label: (binding.label || binding.targetKey).slice(0, 160),
+    resolvedValue: (binding.resolvedValue || '').slice(0, 8000),
+    published: true,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteSheetCellCloud(targetKey: string): Promise<void> {
+  const firestore = requireDb();
+  await deleteDoc(doc(firestore, 'sheet_cells', sanitizeId(targetKey)));
 }
 
 async function commitBatches(ops: { col: string; id: string; data: Record<string, unknown> }[]) {
@@ -486,6 +552,44 @@ export async function importCsvToFirestore(
             linkTarget: (row.link_target || '').slice(0, 200),
             published: true,
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+        });
+        break;
+      }
+      case 'MEDIA_PHOTOS': {
+        const targetKey = (row.target_key || '').trim();
+        const url = validateHttpsImageUrl(row.photo_url || '');
+        if (!targetKey || !url) break;
+        ops.push({
+          col: 'media_assets',
+          id: sanitizeId(targetKey),
+          data: {
+            targetKey: targetKey.slice(0, 120),
+            category: (row.category || 'CALENDAR_DAY').toUpperCase().slice(0, 40),
+            label: (row.label || targetKey).slice(0, 160),
+            photoUrl: url,
+            published: true,
+            updatedAt: serverTimestamp(),
+          },
+        });
+        break;
+      }
+      case 'SHEET_CELLS': {
+        const targetKey = (row.target_key || '').trim();
+        const cellRef = (row.cell_ref || '').trim().toUpperCase();
+        if (!targetKey || !cellRef) break;
+        ops.push({
+          col: 'sheet_cells',
+          id: sanitizeId(targetKey),
+          data: {
+            targetKey: targetKey.slice(0, 120),
+            sheetUrl: (row.sheet_url || csvUrl || '').slice(0, 1000),
+            gid: (row.gid || '0').slice(0, 24),
+            cellRef: cellRef.slice(0, 16),
+            label: (row.label || targetKey).slice(0, 160),
+            resolvedValue: (row.resolved_value || '').slice(0, 8000),
+            published: true,
             updatedAt: serverTimestamp(),
           },
         });
