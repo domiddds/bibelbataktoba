@@ -34,7 +34,7 @@ object NotificationHelper {
                     "Ayat Harian (Layar Kunci)",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Renungan ayat Alkitab harian yang tampil di layar kunci"
+                    description = "Renungan ayat Kitab Suci harian yang tampil di layar kunci"
                     lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 }
             )

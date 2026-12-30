@@ -9,7 +9,7 @@ export interface CsvParseResult {
 export const CSV_TARGET_TYPES: { id: string; label: string; template: string }[] = [
   {
     id: 'BIBLE_BOOK',
-    label: 'Ayat Alkitab (per Kitab)',
+    label: 'Ayat Kitab Suci (per Kitab)',
     template: 'book_code,chapter,verse,heading,text_bt,text_id,text_en,text_la',
   },
   {

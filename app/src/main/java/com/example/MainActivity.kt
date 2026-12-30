@@ -137,28 +137,37 @@ private fun AuthenticatedAppShell(
         }
     }
 
+    val todayInfo = remember { LiturgicalCalendarEngine.todayInfo() }
+    val todayReading = remember(allReadings, todayInfo.dateKey) {
+        allReadings.firstOrNull { it.dateKey == todayInfo.dateKey }
+            ?: allReadings.firstOrNull { it.dateKey == "2026-12-29" }
+            ?: allReadings.firstOrNull()
+    }
+    val todayOnlySaint = remember(saints, todayInfo.month, todayInfo.day) {
+        saints.firstOrNull { it.month == todayInfo.month && it.day == todayInfo.day }
+    }
     val activeReading = remember(allReadings, selectedDay.dateKey) {
         allReadings.firstOrNull { it.dateKey == selectedDay.dateKey }
             ?: allReadings.firstOrNull { it.dateKey == "2026-12-29" }
             ?: allReadings.firstOrNull()
     }
-    val todaySaint = remember(saints, selectedDay.month, selectedDay.day) {
-        saints.firstOrNull { it.month == selectedDay.month && it.day == selectedDay.day }
-    }
     val dailyVerse = remember { StarterSeedData.bibleVerses.firstOrNull { it.id == "JHN_1_1" } }
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
 
+    var currentRoute by remember { mutableStateOf<AppRoute>(AppRoute.Beranda) }
+    var footerVisible by remember { mutableStateOf(true) }
+
     val sheetColorOverride = cellsByKey["liturgy.color"]?.uppercase()?.trim().orEmpty()
+    val useSelectedDayTheme = currentRoute is AppRoute.KalenderLiturgi
+    val themeDay = if (useSelectedDayTheme) selectedDay else todayInfo
+    val themeReading = if (useSelectedDayTheme) activeReading else todayReading
     val effectiveColorCode = when {
         prefs.liturgicalColorOverride != "AUTO" -> prefs.liturgicalColorOverride
         sheetColorOverride in listOf("PUTIH", "HIJAU", "UNGU", "MERAH", "MERAH_MUDA") -> sheetColorOverride
-        activeReading != null && selectedDay.dateKey == activeReading.dateKey -> activeReading.color
-        else -> selectedDay.colorCode
+        themeReading != null && themeDay.dateKey == themeReading.dateKey -> themeReading.color
+        else -> themeDay.colorCode
     }
     val liturgicalPalette = remember(effectiveColorCode) { liturgicalPaletteFor(effectiveColorCode) }
-
-    var currentRoute by remember { mutableStateOf<AppRoute>(AppRoute.Beranda) }
-    var footerVisible by remember { mutableStateOf(true) }
 
     // Scroll-aware floating footer: disappears on scroll down, reappears on scroll up
     val nestedScrollConnection = remember {
@@ -203,7 +212,7 @@ private fun AuthenticatedAppShell(
             drawerContent = {
                 SanctuaryDrawerSheet(
                     currentRoute = currentRoute,
-                    liturgicalDay = selectedDay,
+                    liturgicalDay = todayInfo,
                     isAdmin = viewModel.isActualAdmin,
                     previewAsReader = prefs.previewAsReader,
                     onNavigate = ::navigateTo
@@ -224,9 +233,9 @@ private fun AuthenticatedAppShell(
                     Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                         when (val route = currentRoute) {
                             is AppRoute.Beranda -> BerandaScreen(
-                                liturgicalDay = selectedDay,
-                                reading = activeReading,
-                                saint = todaySaint,
+                                liturgicalDay = todayInfo,
+                                reading = todayReading,
+                                saint = todayOnlySaint,
                                 dailyVerse = dailyVerse,
                                 announcements = announcements,
                                 language = prefs.language,
@@ -238,7 +247,7 @@ private fun AuthenticatedAppShell(
                                 onLanguageChange = viewModel::setLanguage,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onNavigate = ::navigateTo,
-                                onListenReadings = { viewModel.playDailyReading(activeReading) },
+                                onListenReadings = { viewModel.playDailyReading(todayReading) },
                                 onStopAudio = { viewModel.ttsController.stop() },
                                 onNextAudio = { viewModel.ttsController.next(prefs.language) },
                                 onCycleSpeed = { viewModel.ttsController.cycleSpeed() },
@@ -267,6 +276,13 @@ private fun AuthenticatedAppShell(
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onBack = { navigateTo(AppRoute.Beranda) },
                                 onGoBeranda = { navigateTo(AppRoute.Beranda) }
+                            )
+
+                            is AppRoute.ArtiWarnaLiturgi -> ArtiWarnaLiturgiScreen(
+                                viewModel = viewModel,
+                                nestedScrollConnection = nestedScrollConnection,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onBack = { navigateTo(AppRoute.PerayaanIbadah) }
                             )
 
                             is AppRoute.KumpulanDoa -> PrayerCollectionScreen(

@@ -662,7 +662,7 @@ object StarterSeedData {
             pinned = true,
             dateLabel = "29 Des 2026",
             title = "Selamat Datang di Bibel Katolik Hata Batak Toba",
-            body = "Edisi awal telah dilengkapi data contoh Alkitab (PL, Deutrokanonika, PB), bacaan Oktaf Natal, doa harian, tata perayaan Ekaristi & Liturgi Sabda, Magisterium (Docendi, Regendi, Sanctificandi), serta contoh buku lagu Puji Syukur, Madah Bakti, dan BETK. Akun admin dapat menambahkan tautan Google Spreadsheet CSV melalui Pengaturan → Admin Studio.",
+            body = "Edisi awal telah dilengkapi data contoh Kitab Suci (PL, Deutrokanonika, PB), bacaan Oktaf Natal, doa harian, tata perayaan Ekaristi & Liturgi Sabda, Magisterium (Docendi, Regendi, Sanctificandi), serta contoh buku lagu Puji Syukur, Madah Bakti, dan BETK. Akun admin dapat menambahkan tautan Google Spreadsheet CSV melalui Pengaturan → Admin Studio.",
             linkTarget = "settings"
         ),
         AnnouncementEntity(

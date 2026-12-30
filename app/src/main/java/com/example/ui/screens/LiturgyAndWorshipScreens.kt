@@ -69,8 +69,8 @@ fun PerayaanIbadahHubScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                WorshipTile("Kalender Liturgi", "Warna liturgi harian, Tahun A–B–C & I–II, Santo/Santa", Icons.Rounded.CalendarMonth) {
-                    onNavigate(AppRoute.KalenderLiturgi)
+                WorshipTile("Arti Warna Liturgi", "Makna warna Hari Minggu & harian, Siklus A–B–C / I–II, Santo/Santa 1 Jan–31 Des", Icons.Rounded.Palette) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi)
                 }
             }
             item {
@@ -124,7 +124,17 @@ fun PerayaanIbadahHubScreen(
                 )
             }
             item {
-                WorshipTile("Puji Syukur · Madah Bakti · BETK", "Cari nomor lagu dan lirik liturgi secara luring", Icons.Rounded.QueueMusic) {
+                WorshipTile("Puji Syukur", "Cari nomor lagu dan lirik Puji Syukur secara luring", Icons.Rounded.MusicNote) {
+                    onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR"))
+                }
+            }
+            item {
+                WorshipTile("Madah Bakti", "Cari nomor lagu dan lirik Madah Bakti secara luring", Icons.Rounded.LibraryMusic) {
+                    onNavigate(AppRoute.BukuLagu("MADAH_BAKTI"))
+                }
+            }
+            item {
+                WorshipTile("Buku Ende dohot Tangiang Katolik (BETK)", "Nyanyian dan doa liturgi Hata Batak Toba", Icons.Rounded.QueueMusic) {
                     onNavigate(AppRoute.BukuLagu("BETK"))
                 }
             }
@@ -163,9 +173,23 @@ private fun WorshipTile(
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    title,
+                    fontFamily = LoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    maxLines = 3,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    subtitle,
+                    fontFamily = InterFontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

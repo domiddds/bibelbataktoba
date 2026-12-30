@@ -14,7 +14,7 @@ data class CsvParsePreview(
 
 object CsvSheetTemplates {
     val allTargetTypes = listOf(
-        "BIBLE_BOOK" to "Ayat Alkitab (per Kitab)",
+        "BIBLE_BOOK" to "Ayat Kitab Suci (per Kitab)",
         "DAILY_READINGS" to "Bacaan Harian (A-B-C / I-II)",
         "SAINTS" to "Daftar Santo/Santa",
         "PRAYERS" to "Doa, Rosario & Novena",

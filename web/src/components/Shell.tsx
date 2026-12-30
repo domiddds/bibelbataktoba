@@ -108,7 +108,7 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
         }}
       >
         <span className="shrink-0 opacity-85">{icon}</span>
-        <span className="truncate">{label}</span>
+        <span className="leading-snug">{label}</span>
       </button>
     );
   };
@@ -144,6 +144,7 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
         {heading1('Kalender Liturgi', { kind: 'kalender' }, <Calendar size={18} />)}
 
         {heading1('Ibadat')}
+        {item('Arti Warna Liturgi', <Sparkles size={16} />, { kind: 'arti-warna' })}
         {item('Kumpulan Doa', <Heart size={16} />, { kind: 'doa', filter: 'KUMPULAN_DOA', title: 'Kumpulan Doa' })}
         {item('Doa Rosario', <Sparkles size={16} />, { kind: 'doa', filter: 'ROSARY', title: 'Doa Rosario' })}
         {item('Doa Novena', <Sparkles size={16} />, { kind: 'doa', filter: 'NOVENA', title: 'Doa Novena' })}
@@ -241,7 +242,7 @@ export const FloatingFooter: React.FC<FooterProps> = ({
 
   const tabs: { id: 'beranda' | 'alkitab' | 'kalender' | 'perayaan'; label: string; icon: React.ReactNode; target: AppRoute }[] = [
     { id: 'beranda', label: 'Beranda', icon: <Home size={18} />, target: { kind: 'beranda' } },
-    { id: 'alkitab', label: 'Alkitab', icon: <BookOpen size={18} />, target: { kind: 'alkitab' } },
+    { id: 'alkitab', label: 'Kitab Suci', icon: <BookOpen size={18} />, target: { kind: 'alkitab' } },
     { id: 'kalender', label: 'Kalender Liturgi', icon: <Calendar size={18} />, target: { kind: 'kalender' } },
     { id: 'perayaan', label: 'Ibadah', icon: <Church size={18} />, target: { kind: 'perayaan' } },
   ];

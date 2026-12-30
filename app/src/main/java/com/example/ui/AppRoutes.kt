@@ -14,6 +14,7 @@ sealed interface AppRoute {
 
     // Drawer: Kalender Liturgi
     data object KalenderLiturgi : AppRoute
+    data object ArtiWarnaLiturgi : AppRoute
 
     // Drawer: Ibadat sub-screens
     data object KumpulanDoa : AppRoute

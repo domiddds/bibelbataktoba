@@ -127,6 +127,17 @@ fun BerandaScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("beranda_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Buka Menu",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = greeting,
@@ -139,30 +150,29 @@ fun BerandaScreen(
                             text = displayName,
                             fontFamily = LoraFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                            lineHeight = 29.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 22.sp,
+                            lineHeight = 27.sp,
+                            maxLines = 2,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                // Circular avatar ringed in daily liturgical color — opens swipe drawer/profile
+                // Circular avatar ringed in daily liturgical color — opens profile/settings
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .border(2.dp, extra.activeAccent, CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onOpenDrawer() }
+                        .clickable { onNavigate(AppRoute.Pengaturan) }
                         .testTag("beranda_avatar_menu")
                 ) {
                     if (!photoUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = photoUrl,
-                            contentDescription = "Buka menu dan profil",
+                            contentDescription = "Buka profil dan pengaturan",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )

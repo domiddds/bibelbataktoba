@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AppLanguage
 import com.example.data.local.BibleBookEntity
@@ -60,7 +62,9 @@ fun BibleScreen(
     var selectedTestament by remember(initialTestament) { mutableStateOf(initialTestament) }
     var selectedBookCode by remember(initialBookCode) { mutableStateOf(initialBookCode ?: prefs.lastBookCode) }
     var selectedChapter by remember(initialChapter) { mutableStateOf(initialChapter ?: prefs.lastChapter) }
-    var showBookPicker by remember { mutableStateOf(initialTestament != "ALL" && initialBookCode == null) }
+    var showBookPicker by remember(initialTestament, initialBookCode) {
+        mutableStateOf(initialTestament != "ALL" && initialBookCode == null)
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedVerseForSheet by remember { mutableStateOf<BibleVerseEntity?>(null) }
 
@@ -85,21 +89,21 @@ fun BibleScreen(
 
     val bookTitle = activeBook?.let {
         pickLocalized(prefs.language, it.nameBt, it.nameId, it.nameEn, it.nameLa)
-    } ?: "Alkitab"
+    } ?: "Kitab Suci"
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = if (showBookPicker) "Daftar Kitab Suci" else "$bookTitle $selectedChapter",
-            subtitle = if (showBookPicker) "Kanon Katolik 73 Kitab · Mode Luring" else prefs.language.displayName,
+            title = "$bookTitle $selectedChapter",
+            subtitle = null,
             onMenuClick = onOpenDrawer,
             actions = {
                 IconButton(
-                    onClick = { showBookPicker = !showBookPicker },
+                    onClick = { showBookPicker = true },
                     modifier = Modifier.testTag("bible_book_picker_toggle")
                 ) {
                     Icon(
-                        if (showBookPicker) Icons.Rounded.AutoStories else Icons.Rounded.ViewList,
-                        contentDescription = "Pilih Kitab",
+                        Icons.Rounded.ViewList,
+                        contentDescription = "Daftar Kitab Suci",
                         tint = extra.activeAccent
                     )
                 }
@@ -135,116 +139,22 @@ fun BibleScreen(
             }
         }
 
-        if (showBookPicker) {
-            // Search & Testament Chips
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Cari ayat atau kata kunci...", fontFamily = InterFontFamily, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Hapus")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("bible_search_input")
-            )
-
+        // Main Book Reading View (always rendered underneath the floating Daftar Kitab Suci popup)
+        if (prefs.parallelEnabled) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val tabs = listOf(
-                    "ALL" to "Semua (73)",
-                    "OT" to "Perjanjian Lama",
-                    "DEUTERO" to "Deutrokanonika",
-                    "NT" to "Perjanjian Baru"
-                )
-                items(tabs) { (code, label) ->
-                    FilterChip(
-                        selected = selectedTestament == code,
-                        onClick = { selectedTestament = code },
-                        label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                item {
+                    Text(
+                        "Paralel:",
+                        fontFamily = InterFontFamily,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (searchQuery.trim().length >= 2) {
-                    items(searchResults, key = { it.id }) { v ->
-                        val text = pickLocalized(prefs.language, v.textBt, v.textId, v.textEn, v.textLa)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, extra.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedBookCode = v.bookCode
-                                    selectedChapter = v.chapter
-                                    viewModel.setLastRead(v.bookCode, v.chapter)
-                                    showBookPicker = false
-                                }
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(
-                                    "${v.bookCode} ${v.chapter}:${v.verse}",
-                                    fontFamily = InterFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = extra.activeAccent
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(text, fontFamily = LiterataFontFamily, fontSize = 14.sp, lineHeight = 22.sp)
-                            }
-                        }
-                    }
-                } else {
-                    items(filteredBooks, key = { it.code }) { book ->
-                        BookRowCard(
-                            book = book,
-                            lang = prefs.language,
-                            selected = book.code == selectedBookCode,
-                            onClick = {
-                                selectedBookCode = book.code
-                                selectedChapter = if (book.code == "PSA") 23 else if (book.code == "TOB") 12 else if (book.code == "LUK") 2 else 1
-                                viewModel.setLastRead(selectedBookCode, selectedChapter)
-                                showBookPicker = false
-                            }
-                        )
-                    }
-                }
-            }
-        } else {
-            // Chapter Selector Ribbon
-            if (prefs.parallelEnabled) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    item {
-                        Text(
-                            "Paralel:",
-                            fontFamily = InterFontFamily,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    items(AppLanguage.entries.filter { it != prefs.language }) { lang ->
+                items(AppLanguage.entries.filter { it != prefs.language }) { lang ->
                         FilterChip(
                             selected = prefs.parallelLanguage == lang,
                             onClick = { viewModel.setParallel(true, lang) },
@@ -374,6 +284,158 @@ fun BibleScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Tersimpan di Favorit", fontSize = 11.sp, color = extra.activeAccent, fontFamily = InterFontFamily)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    // Floating Popup Modal: Daftar Kitab Suci
+    if (showBookPicker) {
+        Dialog(
+            onDismissRequest = { showBookPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extra.border),
+                tonalElevation = 10.dp,
+                shadowElevation = 16.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .fillMaxHeight(0.84f)
+                    .widthIn(max = 560.dp)
+                    .testTag("daftar_kitab_suci_popup")
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Popup Header with explicit Close button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daftar Kitab Suci",
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp,
+                                lineHeight = 26.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Kanon Katolik 73 Kitab",
+                                fontFamily = InterFontFamily,
+                                fontSize = 12.sp,
+                                color = extra.activeAccent
+                            )
+                        }
+                        IconButton(
+                            onClick = { showBookPicker = false },
+                            modifier = Modifier.testTag("daftar_kitab_suci_close")
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Tutup Daftar Kitab Suci",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = extra.border.copy(alpha = 0.7f))
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Cari ayat atau kata kunci...", fontFamily = InterFontFamily, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Hapus")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("bible_search_input")
+                    )
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val tabs = listOf(
+                            "ALL" to "Semua (73)",
+                            "OT" to "Perjanjian Lama",
+                            "DEUTERO" to "Deutrokanonika",
+                            "NT" to "Perjanjian Baru"
+                        )
+                        items(tabs) { (code, label) ->
+                            FilterChip(
+                                selected = selectedTestament == code,
+                                onClick = { selectedTestament = code },
+                                label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (searchQuery.trim().length >= 2) {
+                            items(searchResults, key = { it.id }) { v ->
+                                val text = pickLocalized(prefs.language, v.textBt, v.textId, v.textEn, v.textLa)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(1.dp, extra.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedBookCode = v.bookCode
+                                            selectedChapter = v.chapter
+                                            viewModel.setLastRead(v.bookCode, v.chapter)
+                                            showBookPicker = false
+                                        }
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(
+                                            "${v.bookCode} ${v.chapter}:${v.verse}",
+                                            fontFamily = InterFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = extra.activeAccent
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(text, fontFamily = LiterataFontFamily, fontSize = 14.sp, lineHeight = 22.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredBooks, key = { it.code }) { book ->
+                                BookRowCard(
+                                    book = book,
+                                    lang = prefs.language,
+                                    selected = book.code == selectedBookCode,
+                                    onClick = {
+                                        selectedBookCode = book.code
+                                        selectedChapter = if (book.code == "PSA") 23 else if (book.code == "TOB") 12 else if (book.code == "LUK") 2 else 1
+                                        viewModel.setLastRead(selectedBookCode, selectedChapter)
+                                        showBookPicker = false
+                                    }
+                                )
                             }
                         }
                     }

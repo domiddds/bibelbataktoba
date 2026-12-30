@@ -100,15 +100,15 @@ fun FloatingSanctuaryFooter(
                     selected = activeTab == FooterTab.BERANDA,
                     tag = "footer_beranda",
                     onClick = { onSelectTab(FooterTab.BERANDA) },
-                    modifier = Modifier.weight(0.92f)
+                    modifier = Modifier.weight(0.86f)
                 )
                 FooterPillItem(
-                    label = "Alkitab",
+                    label = "Kitab Suci",
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                     selected = activeTab == FooterTab.ALKITAB,
                     tag = "footer_alkitab",
                     onClick = { onSelectTab(FooterTab.ALKITAB) },
-                    modifier = Modifier.weight(0.84f)
+                    modifier = Modifier.weight(0.98f)
                 )
                 FooterPillItem(
                     label = "Kalender Liturgi",
@@ -124,7 +124,7 @@ fun FloatingSanctuaryFooter(
                     selected = activeTab == FooterTab.PERAYAAN_IBADAH,
                     tag = "footer_perayaan_ibadah",
                     onClick = { onSelectTab(FooterTab.PERAYAAN_IBADAH) },
-                    modifier = Modifier.weight(0.86f)
+                    modifier = Modifier.weight(0.78f)
                 )
             }
         }
@@ -308,6 +308,12 @@ fun SanctuaryDrawerSheet(
 
             // Ibadat
             DrawerHeading("Ibadat")
+            DrawerSubItem(
+                "Arti Warna Liturgi",
+                Icons.Rounded.Palette,
+                currentRoute is AppRoute.ArtiWarnaLiturgi,
+                tag = "drawer_arti_warna"
+            ) { onNavigate(AppRoute.ArtiWarnaLiturgi) }
             DrawerSubItem("Kumpulan Doa", Icons.Rounded.VolunteerActivism, currentRoute is AppRoute.KumpulanDoa, tag = "drawer_doa") {
                 onNavigate(AppRoute.KumpulanDoa)
             }
@@ -535,8 +541,8 @@ private fun DrawerSubItem(
                 isTopLevelHeading || selected -> extra.activeAccent
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 3,
+            lineHeight = if (isTopLevelHeading) 22.sp else 18.sp
         )
     }
 }
@@ -560,19 +566,18 @@ fun SubScreenHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(onClick = onMenuClick, modifier = Modifier.testTag("header_menu_button")) {
+                Icon(
+                    Icons.Rounded.Menu,
+                    contentDescription = "Buka Menu",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
             if (onBackClick != null) {
                 IconButton(onClick = onBackClick, modifier = Modifier.testTag("header_back_button")) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Kembali",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            } else {
-                IconButton(onClick = onMenuClick, modifier = Modifier.testTag("header_menu_button")) {
-                    Icon(
-                        Icons.Rounded.Menu,
-                        contentDescription = "Buka Menu",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -582,9 +587,9 @@ fun SubScreenHeader(
                     text = title,
                     fontFamily = LoraFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    maxLines = 3,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -592,9 +597,9 @@ fun SubScreenHeader(
                         text = subtitle,
                         fontFamily = InterFontFamily,
                         fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         color = extra.activeAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
             }

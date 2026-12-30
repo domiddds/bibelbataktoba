@@ -209,6 +209,7 @@ export type AppRoute =
   | { kind: 'alkitab'; testament?: 'OT' | 'DEUTERO' | 'NT'; bookCode?: string; chapter?: number }
   | { kind: 'perayaan' }
   | { kind: 'kalender' }
+  | { kind: 'arti-warna' }
   | { kind: 'doa'; filter: 'KUMPULAN_DOA' | 'ROSARY' | 'NOVENA'; title: string }
   | { kind: 'ibadat'; guideType: 'EUKARISTI' | 'LITURGI_SABDA' | 'TEKS_MISA'; title: string }
   | { kind: 'magisterium'; munus?: 'DOCENDI' | 'REGENDI' | 'SANCTIFICANDI' }

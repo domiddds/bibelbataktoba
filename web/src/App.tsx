@@ -39,6 +39,7 @@ import {
 } from './lib/types';
 import { FloatingFooter, SanctuarySidebar } from './components/Shell';
 import { AdminPanel } from './components/AdminPanel';
+import { ArtiWarnaLiturgiView } from './components/ArtiWarnaView';
 import {
   BerandaView,
   BibleView,
@@ -61,6 +62,7 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
 
   const [user, setUser] = useState<User | null>(null);
+  const todayDay = useMemo(() => todayLiturgicalInfo(), []);
   const [selectedDay, setSelectedDay] = useState(() => todayLiturgicalInfo());
 
   const [books, setBooks] = useState<BibleBook[]>(SEED_BOOKS);
@@ -141,18 +143,18 @@ export function App() {
 
   const isAdmin = isVerifiedAdmin(user?.email, user?.emailVerified);
 
-  const activeReading = useMemo(
+  const todayReading = useMemo(
     () =>
-      readings.find((r) => r.dateKey === selectedDay.dateKey) ||
+      readings.find((r) => r.dateKey === todayDay.dateKey) ||
       readings.find((r) => r.dateKey === '2026-12-29') ||
       readings[0] ||
       null,
-    [readings, selectedDay.dateKey]
+    [readings, todayDay.dateKey]
   );
 
-  const todaySaint = useMemo(
-    () => saints.find((s) => s.month === selectedDay.month && s.day === selectedDay.day) || null,
-    [saints, selectedDay.month, selectedDay.day]
+  const todayOnlySaint = useMemo(
+    () => saints.find((s) => s.month === todayDay.month && s.day === todayDay.day) || null,
+    [saints, todayDay.month, todayDay.day]
   );
 
   const dailyVerse = useMemo(
@@ -176,14 +178,23 @@ export function App() {
     return map;
   }, [sheetCells]);
 
+  const activeReading = useMemo(
+    () => readings.find((r) => r.dateKey === selectedDay.dateKey) || null,
+    [readings, selectedDay.dateKey]
+  );
+
+  const useSelectedTheme = route.kind === 'kalender';
+  const themeDay = useSelectedTheme ? selectedDay : todayDay;
+  const themeReading = useSelectedTheme ? activeReading : todayReading;
+
   const effectiveColor =
     colorOverride !== 'AUTO'
       ? colorOverride
       : cellsByKey['liturgy.color']
         ? cellsByKey['liturgy.color'].toUpperCase()
-        : activeReading?.dateKey === selectedDay.dateKey
-          ? activeReading.color
-          : selectedDay.colorCode;
+        : themeReading?.dateKey === themeDay.dateKey
+          ? themeReading.color
+          : themeDay.colorCode;
 
   const palette = useMemo(() => liturgicalPaletteFor(effectiveColor), [effectiveColor]);
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
@@ -271,13 +282,13 @@ export function App() {
 
           {route.kind === 'beranda' && (
             <BerandaView
-              liturgicalDay={selectedDay}
+              liturgicalDay={todayDay}
               palette={palette}
               darkTheme={darkTheme}
               language={language}
               onLanguageChange={setLanguage}
-              reading={activeReading}
-              saint={todaySaint}
+              reading={todayReading}
+              saint={todayOnlySaint}
               dailyVerse={dailyVerse}
               announcements={announcements}
               favoriteIds={favoriteIds}
@@ -310,9 +321,10 @@ export function App() {
 
           {route.kind === 'perayaan' && (
             <div className="space-y-4">
-              <PageHeader title="Perayaan Ibadah" subtitle="Doa, Rosario, Novena & Teks Misa" onOpenMenu={() => setDrawerOpen(true)} accent={accent} />
+              <PageHeader title="Perayaan Ibadah" subtitle="Arti Warna, Doa, Teks Misa & Buku Lagu" onOpenMenu={() => setDrawerOpen(true)} accent={accent} />
               <div className="grid sm:grid-cols-2 gap-3">
                 {[
+                  { title: 'Arti Warna Liturgi', sub: 'Makna warna, Siklus A–B–C / I–II, Daftar Santo/Santa 1 Jan–31 Des', r: { kind: 'arti-warna' as const } },
                   { title: 'Kumpulan Doa', sub: 'Angelus, Regina Caeli & Doa Harian', r: { kind: 'doa' as const, filter: 'KUMPULAN_DOA' as const, title: 'Kumpulan Doa' } },
                   { title: 'Doa Rosario', sub: 'Peristiwa Gembira, Sedih, Mulia, Terang', r: { kind: 'doa' as const, filter: 'ROSARY' as const, title: 'Doa Rosario' } },
                   { title: 'Doa Novena', sub: 'Devosi 9 Hari', r: { kind: 'doa' as const, filter: 'NOVENA' as const, title: 'Doa Novena' } },
@@ -327,14 +339,47 @@ export function App() {
                     className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer"
                     style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <p className="font-display font-bold text-lg">{card.title}</p>
-                    <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                    <p className="font-display font-bold text-lg leading-snug">{card.title}</p>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      {card.sub}
+                    </p>
+                  </button>
+                ))}
+              </div>
+              <h2 className="font-display font-bold text-lg pt-2" style={{ color: accent }}>
+                Buku Lagu Liturgi
+              </h2>
+              <div className="grid sm:grid-cols-3 gap-3">
+                {[
+                  { title: 'Puji Syukur', sub: 'Nyanyian liturgi Puji Syukur', r: { kind: 'lagu' as const, book: 'PUJI_SYUKUR' as const } },
+                  { title: 'Madah Bakti', sub: 'Nyanyian liturgi Madah Bakti', r: { kind: 'lagu' as const, book: 'MADAH_BAKTI' as const } },
+                  { title: 'Buku Ende dohot Tangiang Katolik (BETK)', sub: 'Nyanyian & doa Hata Batak Toba', r: { kind: 'lagu' as const, book: 'BETK' as const } },
+                ].map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    onClick={() => navigate(card.r)}
+                    className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    <p className="font-display font-bold text-base leading-snug">{card.title}</p>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                       {card.sub}
                     </p>
                   </button>
                 ))}
               </div>
             </div>
+          )}
+
+          {route.kind === 'arti-warna' && (
+            <ArtiWarnaLiturgiView
+              saints={saints}
+              language={language}
+              palette={palette}
+              darkTheme={darkTheme}
+              onOpenMenu={() => setDrawerOpen(true)}
+            />
           )}
 
           {route.kind === 'kalender' && (

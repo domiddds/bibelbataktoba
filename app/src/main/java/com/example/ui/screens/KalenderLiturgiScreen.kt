@@ -260,40 +260,53 @@ fun KalenderLiturgiScreen(
         contentPadding = PaddingValues(bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Header: "Kalender Liturgi" + menu/share
+        // Top Header: Menu on left + "Kalender Liturgi" + share on right
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 8.dp, top = 12.dp),
+                    .padding(start = 6.dp, end = 8.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Kalender Liturgi",
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Row {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Rounded.Menu, contentDescription = "Buka menu", tint = MaterialTheme.colorScheme.onBackground)
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(
-                        onClick = {
-                            val summary = buildString {
-                                append("$feastTitle\n${selectedDay.formattedDateId}\n${selectedDay.rank} • Warna $colorLabel")
-                                readingItems.filter { it.reference.isNotBlank() }.forEach {
-                                    append("\n- ${it.title}: ${it.reference}")
-                                }
-                            }
-                            shareText(context, feastTitle, summary)
-                        },
-                        modifier = Modifier.testTag("kalender_share_button")
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("kalender_menu_button")
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Bagikan kalender liturgi", tint = MaterialTheme.colorScheme.onBackground)
+                        Icon(
+                            Icons.Rounded.Menu,
+                            contentDescription = "Buka menu",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Kalender Liturgi",
+                        fontFamily = LoraFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp,
+                        lineHeight = 28.sp,
+                        maxLines = 2,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val summary = buildString {
+                            append("$feastTitle\n${selectedDay.formattedDateId}\n${selectedDay.rank} • Warna $colorLabel")
+                            readingItems.filter { it.reference.isNotBlank() }.forEach {
+                                append("\n- ${it.title}: ${it.reference}")
+                            }
+                        }
+                        shareText(context, feastTitle, summary)
+                    },
+                    modifier = Modifier.testTag("kalender_share_button")
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Bagikan kalender liturgi", tint = MaterialTheme.colorScheme.onBackground)
                 }
             }
         }
