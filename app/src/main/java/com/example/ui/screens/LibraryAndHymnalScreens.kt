@@ -234,6 +234,13 @@ fun BukuLaguScreen(
                 FilterChip(
                     selected = selectedBook == code,
                     onClick = { selectedBook = code },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = com.example.ui.components.LiturgicalIcons.hymnBookIcon(code),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
                     label = { Text(label, fontFamily = InterFontFamily) },
                     modifier = Modifier.testTag("hymnal_tab_$code")
                 )

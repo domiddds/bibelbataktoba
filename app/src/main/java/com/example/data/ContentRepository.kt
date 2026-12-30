@@ -53,6 +53,8 @@ class ContentRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("Silakan masuk dengan akun Google terlebih dahulu.")
 
+    fun hasSignedInUser(): Boolean = auth.currentUser != null
+
     fun isCurrentUserAdmin(): Boolean {
         val user = auth.currentUser ?: return false
         return user.isEmailVerified && user.email.equals("d4stkr@gmail.com", ignoreCase = true)
@@ -138,8 +140,11 @@ class ContentRepository(
 
     // Cloud -> Local Room offline sync
     suspend fun syncFromCloud(): Result<String> = withContext(Dispatchers.IO) {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            return@withContext Result.success("Mode Pratinjau lokal aktif (masuk Google untuk sinkron cloud)")
+        }
         try {
-            val uid = requireUserId()
             var syncedCount = 0
 
             val books = db.collection("bible_books").whereEqualTo("published", true).get().await()
@@ -313,8 +318,9 @@ class ContentRepository(
     // Rosary / Novena progress
     suspend fun saveProgress(trackType: String, trackKey: String, step: Int, total: Int): Result<Unit> {
         val docId = sanitizeId("${trackType}_${trackKey}")
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) return Result.success(Unit)
         return try {
-            val uid = requireUserId()
             val payload = mapOf(
                 "userId" to uid,
                 "trackType" to trackType,

@@ -37,6 +37,15 @@ import {
   type SheetCellBinding,
   type WorshipStep,
 } from './lib/types';
+import { Cross, Heart, Palette, Sparkles } from 'lucide-react';
+import {
+  BetkIcon,
+  EucharistIcon,
+  LiturgyWordIcon,
+  MadahBaktiIcon,
+  PujiSyukurIcon,
+  RosaryIcon,
+} from './components/LiturgicalIcons';
 import { FloatingFooter, SanctuarySidebar } from './components/Shell';
 import { AdminPanel } from './components/AdminPanel';
 import { ArtiWarnaLiturgiView } from './components/ArtiWarnaView';
@@ -321,28 +330,31 @@ export function App() {
 
           {route.kind === 'perayaan' && (
             <div className="space-y-4">
-              <PageHeader title="Perayaan Ibadah" subtitle="Arti Warna, Doa, Teks Misa & Buku Lagu" onOpenMenu={() => setDrawerOpen(true)} accent={accent} />
+              <PageHeader title="Ibadah" subtitle="Warna Liturgi, Doa, Teks Misa & Buku Lagu" onOpenMenu={() => setDrawerOpen(true)} accent={accent} />
               <div className="grid sm:grid-cols-2 gap-3">
                 {[
-                  { title: 'Arti Warna Liturgi', sub: 'Makna warna, Siklus A–B–C / I–II, Daftar Santo/Santa 1 Jan–31 Des', r: { kind: 'arti-warna' as const } },
-                  { title: 'Kumpulan Doa', sub: 'Angelus, Regina Caeli & Doa Harian', r: { kind: 'doa' as const, filter: 'KUMPULAN_DOA' as const, title: 'Kumpulan Doa' } },
-                  { title: 'Doa Rosario', sub: 'Peristiwa Gembira, Sedih, Mulia, Terang', r: { kind: 'doa' as const, filter: 'ROSARY' as const, title: 'Doa Rosario' } },
-                  { title: 'Doa Novena', sub: 'Devosi 9 Hari', r: { kind: 'doa' as const, filter: 'NOVENA' as const, title: 'Doa Novena' } },
-                  { title: 'Tata Perayaan Ekaristi', sub: 'Panduan Perayaan Ekaristi', r: { kind: 'ibadat' as const, guideType: 'EUKARISTI' as const, title: 'Tata Perayaan Ekaristi' } },
-                  { title: 'Tata Perayaan Liturgi Sabda', sub: 'Ibadat Tanpa Imam', r: { kind: 'ibadat' as const, guideType: 'LITURGI_SABDA' as const, title: 'Tata Perayaan Liturgi Sabda' } },
-                  { title: 'Teks Misa', sub: '4 Bahasa (ID · BT · EN · LA)', r: { kind: 'ibadat' as const, guideType: 'TEKS_MISA' as const, title: 'Teks Misa' } },
+                  { title: 'Warna Liturgi', sub: 'Makna warna, Siklus A–B–C / I–II, Daftar Santo/Santa 1 Jan–31 Des', icon: <Palette size={20} />, r: { kind: 'arti-warna' as const } },
+                  { title: 'Kumpulan Doa', sub: 'Angelus, Regina Caeli & Doa Harian', icon: <Heart size={20} />, r: { kind: 'doa' as const, filter: 'KUMPULAN_DOA' as const, title: 'Kumpulan Doa' } },
+                  { title: 'Doa Rosario', sub: 'Peristiwa Gembira, Sedih, Mulia, Terang', icon: <RosaryIcon size={20} />, r: { kind: 'doa' as const, filter: 'ROSARY' as const, title: 'Doa Rosario' } },
+                  { title: 'Doa Novena', sub: 'Devosi 9 Hari', icon: <Sparkles size={20} />, r: { kind: 'doa' as const, filter: 'NOVENA' as const, title: 'Doa Novena' } },
+                  { title: 'Tata Perayaan Ekaristi', sub: 'Panduan Perayaan Ekaristi', icon: <EucharistIcon size={20} />, r: { kind: 'ibadat' as const, guideType: 'EUKARISTI' as const, title: 'Tata Perayaan Ekaristi' } },
+                  { title: 'Tata Perayaan Liturgi Sabda', sub: 'Ibadah Tanpa Imam', icon: <LiturgyWordIcon size={20} />, r: { kind: 'ibadat' as const, guideType: 'LITURGI_SABDA' as const, title: 'Tata Perayaan Liturgi Sabda' } },
+                  { title: 'Teks Misa', sub: '4 Bahasa (ID · BT · EN · LA)', icon: <Cross size={20} />, r: { kind: 'ibadat' as const, guideType: 'TEKS_MISA' as const, title: 'Teks Misa' } },
                 ].map((card) => (
                   <button
                     key={card.title}
                     type="button"
                     onClick={() => navigate(card.r)}
-                    className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer"
+                    className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer flex items-start gap-3.5"
                     style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <p className="font-display font-bold text-lg leading-snug">{card.title}</p>
-                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      {card.sub}
-                    </p>
+                    <span className="shrink-0 mt-0.5" style={{ color: accent }}>{card.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block font-display font-bold text-lg leading-snug">{card.title}</span>
+                      <span className="block text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        {card.sub}
+                      </span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -351,21 +363,24 @@ export function App() {
               </h2>
               <div className="grid sm:grid-cols-3 gap-3">
                 {[
-                  { title: 'Puji Syukur', sub: 'Nyanyian liturgi Puji Syukur', r: { kind: 'lagu' as const, book: 'PUJI_SYUKUR' as const } },
-                  { title: 'Madah Bakti', sub: 'Nyanyian liturgi Madah Bakti', r: { kind: 'lagu' as const, book: 'MADAH_BAKTI' as const } },
-                  { title: 'Buku Ende dohot Tangiang Katolik (BETK)', sub: 'Nyanyian & doa Hata Batak Toba', r: { kind: 'lagu' as const, book: 'BETK' as const } },
+                  { title: 'Puji Syukur', sub: 'Nyanyian liturgi Puji Syukur', icon: <PujiSyukurIcon size={20} />, r: { kind: 'lagu' as const, book: 'PUJI_SYUKUR' as const } },
+                  { title: 'Madah Bakti', sub: 'Nyanyian liturgi Madah Bakti', icon: <MadahBaktiIcon size={20} />, r: { kind: 'lagu' as const, book: 'MADAH_BAKTI' as const } },
+                  { title: 'Buku Ende dohot Tangiang Katolik (BETK)', sub: 'Nyanyian & doa Hata Batak Toba', icon: <BetkIcon size={20} />, r: { kind: 'lagu' as const, book: 'BETK' as const } },
                 ].map((card) => (
                   <button
                     key={card.title}
                     type="button"
                     onClick={() => navigate(card.r)}
-                    className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer"
+                    className="rounded-2xl border p-5 text-left hover:opacity-90 cursor-pointer flex items-start gap-3"
                     style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <p className="font-display font-bold text-base leading-snug">{card.title}</p>
-                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      {card.sub}
-                    </p>
+                    <span className="shrink-0 mt-0.5" style={{ color: accent }}>{card.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block font-display font-bold text-base leading-snug">{card.title}</span>
+                      <span className="block text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        {card.sub}
+                      </span>
+                    </span>
                   </button>
                 ))}
               </div>

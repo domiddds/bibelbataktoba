@@ -497,14 +497,6 @@ fun KalenderLiturgiScreen(
                             lineHeight = 22.sp,
                             color = selPal.heroInk
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Arti Warna Liturgi: ${selPal.meaningId}",
-                            fontFamily = InterFontFamily,
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp,
-                            color = selPal.heroInkMuted
-                        )
 
                         if (daySaint != null) {
                             Spacer(Modifier.height(12.dp))

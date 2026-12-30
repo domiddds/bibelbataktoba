@@ -269,7 +269,7 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Firman Allah
-            DrawerHeading("Firman Allah")
+            DrawerHeading("Firman Allah", Icons.AutoMirrored.Rounded.MenuBook)
             DrawerSubItem(
                 label = "Kitab Suci Perjanjian Lama",
                 icon = Icons.AutoMirrored.Rounded.MenuBook,
@@ -306,10 +306,10 @@ fun SanctuaryDrawerSheet(
 
             DrawerSectionRule()
 
-            // Ibadat
-            DrawerHeading("Ibadat")
+            // Ibadah
+            DrawerHeading("Ibadah", Icons.Rounded.Church)
             DrawerSubItem(
-                "Arti Warna Liturgi",
+                "Warna Liturgi",
                 Icons.Rounded.Palette,
                 currentRoute is AppRoute.ArtiWarnaLiturgi,
                 tag = "drawer_arti_warna"
@@ -317,7 +317,7 @@ fun SanctuaryDrawerSheet(
             DrawerSubItem("Kumpulan Doa", Icons.Rounded.VolunteerActivism, currentRoute is AppRoute.KumpulanDoa, tag = "drawer_doa") {
                 onNavigate(AppRoute.KumpulanDoa)
             }
-            DrawerSubItem("Doa Rosario", Icons.Rounded.Grain, currentRoute is AppRoute.DoaRosario, tag = "drawer_rosario") {
+            DrawerSubItem("Doa Rosario", LiturgicalIcons.Rosary, currentRoute is AppRoute.DoaRosario, tag = "drawer_rosario") {
                 onNavigate(AppRoute.DoaRosario)
             }
             DrawerSubItem("Doa Novena", Icons.Rounded.SelfImprovement, currentRoute is AppRoute.DoaNovena, tag = "drawer_novena") {
@@ -325,13 +325,13 @@ fun SanctuaryDrawerSheet(
             }
             DrawerSubItem(
                 "Tata Perayaan Ekaristi",
-                Icons.Rounded.Church,
+                LiturgicalIcons.Eucharist,
                 currentRoute is AppRoute.WorshipGuide && currentRoute.guideType == "EUKARISTI",
                 tag = "drawer_ekaristi"
             ) { onNavigate(AppRoute.WorshipGuide("EUKARISTI")) }
             DrawerSubItem(
                 "Tata Perayaan Liturgi Sabda",
-                Icons.Rounded.SpeakerNotes,
+                LiturgicalIcons.LiturgyWord,
                 currentRoute is AppRoute.WorshipGuide && currentRoute.guideType == "LITURGI_SABDA",
                 tag = "drawer_liturgi_sabda"
             ) { onNavigate(AppRoute.WorshipGuide("LITURGI_SABDA")) }
@@ -345,7 +345,7 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Magisterium dan Ajaran Gereja Katolik
-            DrawerHeading("Magisterium dan Ajaran Gereja Katolik")
+            DrawerHeading("Magisterium dan Ajaran Gereja Katolik", LiturgicalIcons.Magisterium)
             DrawerSubHeading("Munus Docendi")
             DrawerSubItem(
                 "Doctrine & Katekismus (CCC)",
@@ -376,22 +376,22 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Buku Lagu
-            DrawerHeading("Buku Lagu")
+            DrawerHeading("Buku Lagu", Icons.Rounded.LibraryMusic)
             DrawerSubItem(
                 "Puji Syukur",
-                Icons.Rounded.MusicNote,
+                LiturgicalIcons.PujiSyukur,
                 currentRoute is AppRoute.BukuLagu && currentRoute.book == "PUJI_SYUKUR",
                 tag = "drawer_ps"
             ) { onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR")) }
             DrawerSubItem(
                 "Madah Bakti",
-                Icons.Rounded.LibraryMusic,
+                LiturgicalIcons.MadahBakti,
                 currentRoute is AppRoute.BukuLagu && currentRoute.book == "MADAH_BAKTI",
                 tag = "drawer_mb"
             ) { onNavigate(AppRoute.BukuLagu("MADAH_BAKTI")) }
             DrawerSubItem(
                 "Buku Ende dohot Tangiang Katolik (BETK)",
-                Icons.Rounded.QueueMusic,
+                LiturgicalIcons.Betk,
                 currentRoute is AppRoute.BukuLagu && currentRoute.book == "BETK",
                 tag = "drawer_betk"
             ) { onNavigate(AppRoute.BukuLagu("BETK")) }
@@ -411,7 +411,7 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Aplikasi
-            DrawerHeading("Aplikasi")
+            DrawerHeading("Aplikasi", Icons.Rounded.Settings)
             DrawerSubItem("Pengaturan", Icons.Rounded.Settings, currentRoute is AppRoute.Pengaturan, tag = "drawer_pengaturan") {
                 onNavigate(AppRoute.Pengaturan)
             }
@@ -460,17 +460,31 @@ fun SanctuaryDrawerSheet(
 }
 
 @Composable
-private fun DrawerHeading(title: String) {
+private fun DrawerHeading(title: String, icon: ImageVector? = null) {
     val extra = LocalSanctuaryColors.current
-    Text(
-        text = title,
-        fontFamily = LoraFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        letterSpacing = 0.2.sp,
-        color = extra.activeAccent,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp, end = 8.dp)
-    )
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = extra.activeAccent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = title,
+            fontFamily = LoraFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            letterSpacing = 0.2.sp,
+            color = extra.activeAccent
+        )
+    }
 }
 
 @Composable

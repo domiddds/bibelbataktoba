@@ -36,6 +36,7 @@ import com.example.data.pickLocalized
 import com.example.ui.AppRoute
 import com.example.ui.MainViewModel
 import com.example.ui.components.LanguagePillBar
+import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -57,7 +58,7 @@ fun PerayaanIbadahHubScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Perayaan Ibadah",
+            title = "Ibadah",
             subtitle = "${day.seasonNameId} · Tahun ${day.sundayCycle} / ${day.weekdayCycle}",
             onMenuClick = onOpenDrawer
         )
@@ -69,13 +70,13 @@ fun PerayaanIbadahHubScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                WorshipTile("Arti Warna Liturgi", "Makna warna Hari Minggu & harian, Siklus A–B–C / I–II, Santo/Santa 1 Jan–31 Des", Icons.Rounded.Palette) {
+                WorshipTile("Warna Liturgi", "Makna warna Hari Minggu & harian, Siklus A–B–C / I–II, Santo/Santa 1 Jan–31 Des", Icons.Rounded.Palette) {
                     onNavigate(AppRoute.ArtiWarnaLiturgi)
                 }
             }
             item {
                 Text(
-                    "Ibadat & Doa",
+                    "Ibadah & Doa",
                     fontFamily = LoraFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
@@ -89,7 +90,7 @@ fun PerayaanIbadahHubScreen(
                 }
             }
             item {
-                WorshipTile("Doa Rosario", "Peristiwa Gembira, Sedih, Mulia & Terang dengan penghitung", Icons.Rounded.Grain) {
+                WorshipTile("Doa Rosario", "Peristiwa Gembira, Sedih, Mulia & Terang dengan penghitung", LiturgicalIcons.Rosary) {
                     onNavigate(AppRoute.DoaRosario)
                 }
             }
@@ -99,12 +100,12 @@ fun PerayaanIbadahHubScreen(
                 }
             }
             item {
-                WorshipTile("Tata Perayaan Ekaristi", "Panduan langkah Misa lengkap dengan sikap tubuh", Icons.Rounded.Church) {
+                WorshipTile("Tata Perayaan Ekaristi", "Panduan langkah Misa lengkap dengan sikap tubuh", LiturgicalIcons.Eucharist) {
                     onNavigate(AppRoute.WorshipGuide("EUKARISTI"))
                 }
             }
             item {
-                WorshipTile("Tata Perayaan Liturgi Sabda", "Panduan ibadat Sabda tanpa imam", Icons.Rounded.SpeakerNotes) {
+                WorshipTile("Tata Perayaan Liturgi Sabda", "Panduan ibadah Sabda tanpa imam", LiturgicalIcons.LiturgyWord) {
                     onNavigate(AppRoute.WorshipGuide("LITURGI_SABDA"))
                 }
             }
@@ -124,17 +125,17 @@ fun PerayaanIbadahHubScreen(
                 )
             }
             item {
-                WorshipTile("Puji Syukur", "Cari nomor lagu dan lirik Puji Syukur secara luring", Icons.Rounded.MusicNote) {
+                WorshipTile("Puji Syukur", "Cari nomor lagu dan lirik Puji Syukur secara luring", LiturgicalIcons.PujiSyukur) {
                     onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR"))
                 }
             }
             item {
-                WorshipTile("Madah Bakti", "Cari nomor lagu dan lirik Madah Bakti secara luring", Icons.Rounded.LibraryMusic) {
+                WorshipTile("Madah Bakti", "Cari nomor lagu dan lirik Madah Bakti secara luring", LiturgicalIcons.MadahBakti) {
                     onNavigate(AppRoute.BukuLagu("MADAH_BAKTI"))
                 }
             }
             item {
-                WorshipTile("Buku Ende dohot Tangiang Katolik (BETK)", "Nyanyian dan doa liturgi Hata Batak Toba", Icons.Rounded.QueueMusic) {
+                WorshipTile("Buku Ende dohot Tangiang Katolik (BETK)", "Nyanyian dan doa liturgi Hata Batak Toba", LiturgicalIcons.Betk) {
                     onNavigate(AppRoute.BukuLagu("BETK"))
                 }
             }

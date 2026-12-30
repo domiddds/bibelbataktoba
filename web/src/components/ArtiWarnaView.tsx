@@ -70,7 +70,7 @@ export const ArtiWarnaLiturgiView: React.FC<{
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Arti Warna Liturgi"
+        title="Warna Liturgi"
         subtitle="Panduan Warna, Siklus A–B–C / I–II & Daftar Santo/Santa"
         onOpenMenu={onOpenMenu}
         accent={accent}

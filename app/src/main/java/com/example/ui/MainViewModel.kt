@@ -95,8 +95,10 @@ class MainViewModel(
         viewModelScope.launch {
             repository.ensureSeededLocally()
             _cacheStats.value = repository.getCacheStats()
-            // Perform quiet background sync if online
-            syncCloud(silent = true)
+            // Perform quiet background sync only when signed in with Google
+            if (repository.hasSignedInUser()) {
+                syncCloud(silent = true)
+            }
         }
         observeAdminSourcesIfAllowed()
     }
@@ -232,6 +234,12 @@ class MainViewModel(
     }
 
     fun syncCloud(silent: Boolean = false) {
+        if (!repository.hasSignedInUser()) {
+            if (!silent) {
+                _toastMessage.value = "Mode Pratinjau lokal: masuk dengan akun Google untuk sinkronisasi cloud."
+            }
+            return
+        }
         viewModelScope.launch {
             if (!silent) _isSyncing.value = true
             repository.syncFromCloud()

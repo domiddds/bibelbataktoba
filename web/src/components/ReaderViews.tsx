@@ -1116,9 +1116,6 @@ export const KalenderView: React.FC<{
           {dayDetailExplanation && (
             <p className="font-reading text-sm leading-relaxed opacity-95">{dayDetailExplanation}</p>
           )}
-          <p className="text-xs leading-relaxed" style={{ color: palette.heroInkMuted }}>
-            <strong>Arti Warna Liturgi:</strong> {palette.meaningId}
-          </p>
           {daySaint && (
             <div className="pt-2 border-t text-xs space-y-1" style={{ borderColor: `${palette.heroInk}28` }}>
               <p className="font-bold">

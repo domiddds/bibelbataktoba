@@ -17,6 +17,15 @@ import {
 } from 'lucide-react';
 import type { LiturgicalPalette } from '../lib/liturgy';
 import type { AppRoute } from '../lib/types';
+import {
+  BetkIcon,
+  EucharistIcon,
+  LiturgyWordIcon,
+  MadahBaktiIcon,
+  MagisteriumIcon,
+  PujiSyukurIcon,
+  RosaryIcon,
+} from './LiturgicalIcons';
 
 interface DrawerProps {
   open: boolean;
@@ -74,10 +83,11 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
     }
     return (
       <div
-        className="px-3 pt-5 pb-1 font-display text-[17px] font-bold tracking-tight leading-snug"
+        className="flex items-center gap-2.5 px-3 pt-5 pb-1 font-display text-[17px] font-bold tracking-tight leading-snug"
         style={{ color: accent }}
       >
-        {label}
+        {icon && <span className="shrink-0">{icon}</span>}
+        <span className="leading-snug">{label}</span>
       </div>
     );
   };
@@ -136,23 +146,23 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
       <div className="mt-2 space-y-0.5">
         {heading1('Beranda', { kind: 'beranda' }, <Home size={18} />)}
 
-        {heading1('Firman Allah')}
+        {heading1('Firman Allah', undefined, <BookOpen size={18} />)}
         {item('Kitab Suci Perjanjian Lama', <BookOpen size={16} />, { kind: 'alkitab', testament: 'OT' })}
         {item('Kitab Suci Deutrokanonika', <BookOpen size={16} />, { kind: 'alkitab', testament: 'DEUTERO' })}
         {item('Kitab Suci Perjanjian Baru', <BookOpen size={16} />, { kind: 'alkitab', testament: 'NT' })}
 
         {heading1('Kalender Liturgi', { kind: 'kalender' }, <Calendar size={18} />)}
 
-        {heading1('Ibadat')}
-        {item('Arti Warna Liturgi', <Sparkles size={16} />, { kind: 'arti-warna' })}
+        {heading1('Ibadah', undefined, <Church size={18} />)}
+        {item('Warna Liturgi', <Sparkles size={16} />, { kind: 'arti-warna' })}
         {item('Kumpulan Doa', <Heart size={16} />, { kind: 'doa', filter: 'KUMPULAN_DOA', title: 'Kumpulan Doa' })}
-        {item('Doa Rosario', <Sparkles size={16} />, { kind: 'doa', filter: 'ROSARY', title: 'Doa Rosario' })}
+        {item('Doa Rosario', <RosaryIcon size={16} />, { kind: 'doa', filter: 'ROSARY', title: 'Doa Rosario' })}
         {item('Doa Novena', <Sparkles size={16} />, { kind: 'doa', filter: 'NOVENA', title: 'Doa Novena' })}
-        {item('Tata Perayaan Ekaristi', <Church size={16} />, { kind: 'ibadat', guideType: 'EUKARISTI', title: 'Tata Perayaan Ekaristi' })}
-        {item('Tata Perayaan Liturgi Sabda', <Church size={16} />, { kind: 'ibadat', guideType: 'LITURGI_SABDA', title: 'Tata Perayaan Liturgi Sabda' })}
+        {item('Tata Perayaan Ekaristi', <EucharistIcon size={16} />, { kind: 'ibadat', guideType: 'EUKARISTI', title: 'Tata Perayaan Ekaristi' })}
+        {item('Tata Perayaan Liturgi Sabda', <LiturgyWordIcon size={16} />, { kind: 'ibadat', guideType: 'LITURGI_SABDA', title: 'Tata Perayaan Liturgi Sabda' })}
         {item('Teks Misa', <Cross size={16} />, { kind: 'ibadat', guideType: 'TEKS_MISA', title: 'Teks Misa' })}
 
-        {heading1('Magisterium dan Ajaran Gereja Katolik')}
+        {heading1('Magisterium dan Ajaran Gereja Katolik', undefined, <MagisteriumIcon size={18} />)}
         {heading2('Munus Docendi')}
         {item('Doctrine & Katekismus', <BookOpen size={16} />, { kind: 'magisterium', munus: 'DOCENDI' })}
         {heading2('Munus Regendi')}
@@ -160,14 +170,14 @@ export const SanctuarySidebar: React.FC<DrawerProps> = ({
         {heading2('Munus Sanctificandi')}
         {item('Liturgi & Sakramen', <Cross size={16} />, { kind: 'magisterium', munus: 'SANCTIFICANDI' })}
 
-        {heading1('Buku Lagu')}
-        {item('Puji Syukur', <Music size={16} />, { kind: 'lagu', book: 'PUJI_SYUKUR' })}
-        {item('Madah Bakti', <Music size={16} />, { kind: 'lagu', book: 'MADAH_BAKTI' })}
-        {item('Buku Ende dohot Tangiang Katolik (BETK)', <Music size={16} />, { kind: 'lagu', book: 'BETK' })}
+        {heading1('Buku Lagu', undefined, <Music size={18} />)}
+        {item('Puji Syukur', <PujiSyukurIcon size={16} />, { kind: 'lagu', book: 'PUJI_SYUKUR' })}
+        {item('Madah Bakti', <MadahBaktiIcon size={16} />, { kind: 'lagu', book: 'MADAH_BAKTI' })}
+        {item('Buku Ende dohot Tangiang Katolik (BETK)', <BetkIcon size={16} />, { kind: 'lagu', book: 'BETK' })}
 
         {heading1('Pengumuman', { kind: 'pengumuman' }, <Megaphone size={18} />)}
 
-        {heading1('Aplikasi')}
+        {heading1('Aplikasi', undefined, <Settings size={18} />)}
         {item('Pengaturan', <Settings size={16} />, { kind: 'pengaturan' })}
         {item('Pengembang Aplikasi', <Info size={16} />, { kind: 'pengembang' })}
         {item('Persembahan Kasih', <Heart size={16} />, { kind: 'persembahan' })}

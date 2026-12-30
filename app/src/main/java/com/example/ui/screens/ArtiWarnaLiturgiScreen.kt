@@ -96,7 +96,7 @@ fun ArtiWarnaLiturgiScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Arti Warna Liturgi",
+            title = "Warna Liturgi",
             subtitle = "Panduan Warna, Siklus A–B–C / I–II & Daftar Santo/Santa",
             onMenuClick = onOpenDrawer,
             onBackClick = onBack
