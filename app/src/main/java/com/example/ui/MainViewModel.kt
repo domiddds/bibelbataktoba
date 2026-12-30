@@ -9,6 +9,10 @@ import com.example.audio.TtsPlaybackState
 import com.example.data.*
 import com.example.data.local.*
 import com.example.notifications.ReminderScheduler
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -25,6 +29,9 @@ class MainViewModel(
 
     val books: StateFlow<List<BibleBookEntity>> = repository.observeBooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val verseCountsByBook: StateFlow<Map<String, Int>> = repository.observeVerseCountsByBook()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val allReadings: StateFlow<List<DailyReadingEntity>> = repository.observeReadings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -148,6 +155,64 @@ class MainViewModel(
 
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch { prefsRepo.setLanguage(lang) }
+    }
+
+    fun setLatinIncludeIndonesian(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setLatinIncludeIndonesian(enabled) }
+    }
+
+    fun saveProfile(displayName: String, photoUri: String, email: String, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val cleanName = displayName.trim()
+            val cleanPhoto = photoUri.trim()
+            val cleanEmail = email.trim()
+            prefsRepo.setProfileOverrides(cleanName, cleanPhoto, cleanEmail)
+            val fbUser = Firebase.auth.currentUser
+            if (fbUser != null && cleanName.isNotBlank()) {
+                runCatching {
+                    val req = UserProfileChangeRequest.Builder()
+                        .setDisplayName(cleanName)
+                        .apply {
+                            if (cleanPhoto.startsWith("https://")) {
+                                setPhotoUri(android.net.Uri.parse(cleanPhoto))
+                            }
+                        }
+                        .build()
+                    fbUser.updateProfile(req).addOnCompleteListener { }
+                }
+            }
+            val msg = if (fbUser != null) "Profil berhasil diperbarui." else "Profil disimpan lokal (Mode Pratinjau)."
+            _toastMessage.value = msg
+            onDone(msg)
+        }
+    }
+
+    fun deleteAccount(onDeleted: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            val fbUser = Firebase.auth.currentUser
+            if (fbUser == null) {
+                prefsRepo.clearProfileOverrides()
+                _toastMessage.value = "Data profil pratinjau lokal telah dihapus."
+                onDeleted()
+                return@launch
+            }
+            fbUser.delete().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    viewModelScope.launch { prefsRepo.clearProfileOverrides() }
+                    _toastMessage.value = "Akun berhasil dihapus."
+                    onDeleted()
+                } else {
+                    val ex = task.exception
+                    val msg = if (ex is FirebaseAuthRecentLoginRequiredException) {
+                        "Demi keamanan, silakan keluar lalu masuk kembali dengan Google sebelum menghapus akun."
+                    } else {
+                        ex?.localizedMessage ?: "Gagal menghapus akun."
+                    }
+                    _toastMessage.value = msg
+                    onError(msg)
+                }
+            }
+        }
     }
 
     fun setParallel(enabled: Boolean, lang: AppLanguage) {

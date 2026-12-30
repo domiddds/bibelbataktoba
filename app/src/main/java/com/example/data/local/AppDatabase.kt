@@ -199,6 +199,11 @@ data class SheetCellBindingEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+data class BookVerseCount(
+    val bookCode: String,
+    val cnt: Int
+)
+
 @Dao
 interface ContentDao {
     // Bible Books
@@ -220,6 +225,9 @@ interface ContentDao {
 
     @Query("SELECT DISTINCT chapter FROM bible_verses WHERE bookCode = :bookCode ORDER BY chapter ASC")
     fun observeAvailableChapters(bookCode: String): Flow<List<Int>>
+
+    @Query("SELECT bookCode, COUNT(*) AS cnt FROM bible_verses GROUP BY bookCode")
+    fun observeVerseCountsByBook(): Flow<List<BookVerseCount>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVerses(items: List<BibleVerseEntity>)

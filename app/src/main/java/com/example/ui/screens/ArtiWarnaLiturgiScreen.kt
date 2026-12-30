@@ -36,10 +36,16 @@ import com.example.ui.theme.LocalSanctuaryColors
 import com.example.ui.theme.LoraFontFamily
 import com.example.ui.theme.liturgicalPaletteFor
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.example.data.AppLanguage
+import com.example.ui.AppStrings
+
 private enum class ArtiWarnaTab(val label: String) {
     WARNA("Warna"),
     SIKLUS("Siklus A–B–C"),
-    SANTO("Santo/Santa (1 Jan–31 Des)")
+    SANTO("Perayaan Orang Kudus")
 }
 
 @Composable
@@ -94,12 +100,13 @@ fun ArtiWarnaLiturgiScreen(
         }
     }
 
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Warna Liturgi",
-            subtitle = "Panduan Warna, Siklus A–B–C / I–II & Daftar Santo/Santa",
-            onMenuClick = onOpenDrawer,
-            onBackClick = onBack
+            title = AppStrings.liturgicalColorsTitle(prefs.language),
+            latinSubTitle = if (showIdSub) "Warna Liturgi" else null,
+            onMenuClick = onOpenDrawer
         )
 
         // Section Tabs
@@ -399,26 +406,45 @@ fun ArtiWarnaLiturgiScreen(
 
                 ArtiWarnaTab.SANTO -> {
                     item {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = {
-                                Text("Cari Santo/Santa, tanggal, atau tingkatan...", fontFamily = InterFontFamily, fontSize = 13.5.sp)
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, extra.border),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("arti_warna_saint_search")
-                        )
+                                .height(40.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            "Cari orang kudus atau tanggal...",
+                                            fontFamily = InterFontFamily,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                                        cursorBrush = SolidColor(extra.activeAccent),
+                                        modifier = Modifier.fillMaxWidth().testTag("arti_warna_saint_search")
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

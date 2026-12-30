@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { deleteUser, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured, isVerifiedAdmin } from './lib/firebase';
+import { i18n } from './lib/i18n';
 import { liturgicalInfoFor, liturgicalPaletteFor, todayLiturgicalInfo } from './lib/liturgy';
 import {
   loadAllPublishedContent,
@@ -37,7 +38,7 @@ import {
   type SheetCellBinding,
   type WorshipStep,
 } from './lib/types';
-import { Cross, Heart, Palette, Sparkles } from 'lucide-react';
+import { Check, Cross, Heart, List, Palette, Sparkles, X } from 'lucide-react';
 import {
   BetkIcon,
   EucharistIcon,
@@ -49,11 +50,11 @@ import {
 import { FloatingFooter, SanctuarySidebar } from './components/Shell';
 import { AdminPanel } from './components/AdminPanel';
 import { ArtiWarnaLiturgiView } from './components/ArtiWarnaView';
+import { ProfileView } from './components/ProfileView';
 import {
   BerandaView,
   BibleView,
   KalenderView,
-  LanguagePills,
   PageHeader,
   PengaturanView,
   SimpleCollectionView,
@@ -63,6 +64,11 @@ export function App() {
   const [route, setRoute] = useState<AppRoute>({ kind: 'beranda' });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [language, setLanguage] = useState<AppLanguage>('id');
+  const [latinIncludeIndonesian, setLatinIncludeIndonesian] = useState(false);
+  const [profileNameOverride, setProfileNameOverride] = useState('');
+  const [profilePhotoOverride, setProfilePhotoOverride] = useState('');
+  const [showHymnDropdown, setShowHymnDropdown] = useState(false);
+  const [showMagToc, setShowMagToc] = useState(false);
   const [darkTheme, setDarkTheme] = useState(true);
   const [colorOverride, setColorOverride] = useState('AUTO');
   const [previewAsReader, setPreviewAsReader] = useState(false);
@@ -225,8 +231,34 @@ export function App() {
   const handleSignOut = async () => {
     if (!auth) return;
     await signOut(auth);
+    setProfileNameOverride('');
+    setProfilePhotoOverride('');
     showToast('Keluar dari akun Google.');
   };
+
+  const handleDeleteAccount = async () => {
+    if (auth?.currentUser) {
+      try {
+        await deleteUser(auth.currentUser);
+        setProfileNameOverride('');
+        setProfilePhotoOverride('');
+        setRoute({ kind: 'beranda' });
+        showToast('Akun berhasil dihapus.');
+      } catch {
+        showToast('Demi keamanan, silakan masuk ulang dengan Google sebelum menghapus akun.');
+      }
+    } else {
+      setProfileNameOverride('');
+      setProfilePhotoOverride('');
+      setRoute({ kind: 'beranda' });
+      showToast('Data profil lokal telah dibersihkan.');
+    }
+  };
+
+  const activeProfileName = profileNameOverride || user?.displayName || 'Sahabat Beriman';
+  const activeProfileEmail = user?.email || '';
+  const activeProfilePhoto = profilePhotoOverride || user?.photoURL || '';
+  const showIdSub = language === 'la' && latinIncludeIndonesian;
 
   const handleToggleFavorite = async (
     type: FavoriteItem['targetType'],
@@ -266,7 +298,14 @@ export function App() {
         route={route}
         onNavigate={navigate}
         palette={palette}
+        liturgicalDay={todayDay}
+        language={language}
+        latinIncludeIndonesian={latinIncludeIndonesian}
         darkTheme={darkTheme}
+        onToggleDarkTheme={setDarkTheme}
+        profileName={activeProfileName}
+        profileEmail={activeProfileEmail}
+        profilePhoto={activeProfilePhoto}
         isAdmin={isAdmin}
         previewAsReader={previewAsReader}
       />
@@ -295,7 +334,9 @@ export function App() {
               palette={palette}
               darkTheme={darkTheme}
               language={language}
+              latinIncludeIndonesian={latinIncludeIndonesian}
               onLanguageChange={setLanguage}
+              onToggleLatinIndonesian={setLatinIncludeIndonesian}
               reading={todayReading}
               saint={todayOnlySaint}
               dailyVerse={dailyVerse}
@@ -303,8 +344,8 @@ export function App() {
               favoriteIds={favoriteIds}
               mediaByKey={mediaByKey}
               cellsByKey={cellsByKey}
-              userName={user?.displayName || 'Sahabat Beriman'}
-              userPhoto={user?.photoURL || null}
+              userName={activeProfileName}
+              userPhoto={activeProfilePhoto || null}
               onOpenMenu={() => setDrawerOpen(true)}
               onNavigate={navigate}
               onToggleFavorite={handleToggleFavorite}
@@ -318,6 +359,7 @@ export function App() {
               verses={verses}
               initialTestament={route.testament}
               language={language}
+              latinIncludeIndonesian={latinIncludeIndonesian}
               onLanguageChange={setLanguage}
               palette={palette}
               darkTheme={darkTheme}
@@ -330,7 +372,12 @@ export function App() {
 
           {route.kind === 'perayaan' && (
             <div className="space-y-4">
-              <PageHeader title="Ibadah" subtitle="Warna Liturgi, Doa, Teks Misa & Buku Lagu" onOpenMenu={() => setDrawerOpen(true)} accent={accent} />
+              <PageHeader
+                title={i18n.navWorship(language)}
+                latinSubTitle={showIdSub ? 'Ibadah' : undefined}
+                onOpenMenu={() => setDrawerOpen(true)}
+                accent={accent}
+              />
               <div className="grid sm:grid-cols-2 gap-3">
                 {[
                   { title: 'Warna Liturgi', sub: 'Makna warna, Siklus A–B–C / I–II, Daftar Santo/Santa 1 Jan–31 Des', icon: <Palette size={20} />, r: { kind: 'arti-warna' as const } },
@@ -391,6 +438,7 @@ export function App() {
             <ArtiWarnaLiturgiView
               saints={saints}
               language={language}
+              latinIncludeIndonesian={latinIncludeIndonesian}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
@@ -415,12 +463,17 @@ export function App() {
 
           {route.kind === 'doa' && (
             <SimpleCollectionView
-              title={route.title}
-              subtitle="Doa Katolik Multibahasa"
+              title={
+                route.filter === 'ROSARY'
+                  ? i18n.rosaryTitle(language)
+                  : route.filter === 'NOVENA'
+                    ? i18n.novenaTitle(language)
+                    : i18n.prayersTitle(language)
+              }
+              latinSubTitle={showIdSub ? route.title : undefined}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
-              extra={<LanguagePills language={language} onChange={setLanguage} palette={palette} darkTheme={darkTheme} />}
               items={prayers
                 .filter((p) =>
                   route.filter === 'KUMPULAN_DOA'
@@ -439,12 +492,17 @@ export function App() {
 
           {route.kind === 'ibadat' && (
             <SimpleCollectionView
-              title={route.title}
-              subtitle="Panduan Liturgi"
+              title={
+                route.guideType === 'EUKARISTI'
+                  ? i18n.eucharistTitle(language)
+                  : route.guideType === 'LITURGI_SABDA'
+                    ? i18n.liturgyWordTitle(language)
+                    : i18n.massTextsTitle(language)
+              }
+              latinSubTitle={showIdSub ? route.title : undefined}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
-              extra={<LanguagePills language={language} onChange={setLanguage} palette={palette} darkTheme={darkTheme} />}
               items={worshipSteps
                 .filter((s) => s.guideType === route.guideType)
                 .map((s) => ({
@@ -457,58 +515,211 @@ export function App() {
             />
           )}
 
-          {route.kind === 'magisterium' && (
-            <SimpleCollectionView
-              title="Magisterium Gereja Katolik"
-              subtitle={route.munus ? `Munus ${route.munus}` : 'Docendi · Regendi · Sanctificandi'}
-              palette={palette}
-              darkTheme={darkTheme}
-              onOpenMenu={() => setDrawerOpen(true)}
-              extra={<LanguagePills language={language} onChange={setLanguage} palette={palette} darkTheme={darkTheme} />}
-              items={magisterium
-                .filter((m) => !route.munus || m.munus === route.munus)
-                .map((m) => ({
-                  id: m.id,
-                  badge: `${m.docCode} ${m.numberLabel} · ${m.category}`,
-                  title: pickLocalized(language, m.titleBt, m.titleId, m.titleEn, m.titleLa),
-                  body: pickLocalized(language, m.bodyBt, m.bodyId, m.bodyEn, m.bodyLa),
-                  footer: m.section,
-                  photoUrl: mediaByKey[`mag:${m.id}`],
-                }))}
-            />
-          )}
-
-          {route.kind === 'lagu' && (
-            <SimpleCollectionView
-              title={
-                route.book === 'BETK'
-                  ? 'BETK'
-                  : route.book === 'MADAH_BAKTI'
-                    ? 'Madah Bakti'
-                    : 'Puji Syukur'
+          {route.kind === 'magisterium' && (() => {
+            const catKey =
+              route.category ||
+              (route.munus === 'REGENDI'
+                ? 'COCL_KHK'
+                : route.munus === 'SANCTIFICANDI'
+                  ? 'DOKUMEN_LITURGI'
+                  : 'KATEKISMUS');
+            const matchesCat = (docCat: string, k: string) => {
+              const c = docCat.toUpperCase();
+              switch (k.toUpperCase()) {
+                case 'DOCTRINE':
+                  return c === 'DOCTRINE';
+                case 'DOGMA':
+                  return c === 'DOGMA';
+                case 'KATEKISMUS':
+                case 'CCC':
+                case 'KOMPENDIUM':
+                  return ['CCC', 'KOMPENDIUM', 'KATEKISMUS'].includes(c);
+                case 'COCL_KHK':
+                case 'HUKUM_KANONIK':
+                  return ['COCL_KHK', 'HUKUM_KANONIK', 'CANON_LAW', 'KHK'].includes(c);
+                case 'LITURGI':
+                  return c === 'LITURGI';
+                case 'DOKUMEN_LITURGI':
+                case 'LITURGY_NORM':
+                  return ['LITURGY_NORM', 'DOKUMEN_LITURGI'].includes(c);
+                default:
+                  return true;
               }
-              subtitle="Buku Lagu Liturgi"
-              bannerUrl={mediaByKey[`book:${route.book || 'PUJI_SYUKUR'}`]}
-              palette={palette}
-              darkTheme={darkTheme}
-              onOpenMenu={() => setDrawerOpen(true)}
-              items={hymns
-                .filter((h) => !route.book || h.book === route.book)
-                .map((h) => ({
-                  id: h.id,
-                  badge: `No. ${h.number} · ${h.category}`,
-                  title: h.title,
-                  body: `${h.refrain ? `Refren: ${h.refrain}\n\n` : ''}${h.verses}`,
-                  footer: h.notes,
-                  photoUrl: mediaByKey[`hymn:${h.id}`],
-                }))}
-            />
-          )}
+            };
+            return (
+              <>
+                <SimpleCollectionView
+                  title={i18n.magisteriumCategoryTitle(catKey, language)}
+                  latinSubTitle={showIdSub ? i18n.magisteriumCategoryTitleId(catKey) : undefined}
+                  palette={palette}
+                  darkTheme={darkTheme}
+                  onOpenMenu={() => setDrawerOpen(true)}
+                  right={
+                    <button
+                      type="button"
+                      onClick={() => setShowMagToc(true)}
+                      aria-label="Daftar Isi"
+                      className="p-2.5 rounded-xl border cursor-pointer"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: accent }}
+                    >
+                      <List size={18} />
+                    </button>
+                  }
+                  items={magisterium
+                    .filter((m) => matchesCat(m.category, catKey))
+                    .map((m) => ({
+                      id: m.id,
+                      badge: `${m.docCode} ${m.numberLabel} · ${m.category}`,
+                      title: pickLocalized(language, m.titleBt, m.titleId, m.titleEn, m.titleLa),
+                      body: pickLocalized(language, m.bodyBt, m.bodyId, m.bodyEn, m.bodyLa),
+                      footer: m.section,
+                      photoUrl: mediaByKey[`mag:${m.id}`],
+                    }))}
+                />
+                {showMagToc && (
+                  <div
+                    className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setShowMagToc(false)}
+                  >
+                    <div
+                      className="w-full max-w-md max-h-[76vh] rounded-3xl border flex flex-col overflow-hidden shadow-2xl"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
+                        <h3 className="font-display font-bold text-xl" style={{ color: accent }}>Daftar Isi</h3>
+                        <button type="button" onClick={() => setShowMagToc(false)} className="p-1.5 cursor-pointer">
+                          <X size={18} />
+                        </button>
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                        {(
+                          [
+                            ['Munus Docendi', 'DOCENDI', ['DOCTRINE', 'DOGMA', 'KATEKISMUS']],
+                            ['Munus Regendi', 'REGENDI', ['COCL_KHK']],
+                            ['Munus Sanctificandi', 'SANCTIFICANDI', ['LITURGI', 'DOKUMEN_LITURGI']],
+                          ] as const
+                        ).map(([groupTitle, munusKey, cats]) => (
+                          <div key={groupTitle} className="space-y-1.5">
+                            <p className="text-xs font-bold px-1" style={{ color: 'var(--text-muted)' }}>
+                              {groupTitle}
+                            </p>
+                            {cats.map((ck) => {
+                              const active = catKey.toUpperCase() === ck;
+                              const cnt = magisterium.filter((m) => matchesCat(m.category, ck)).length;
+                              return (
+                                <button
+                                  key={ck}
+                                  type="button"
+                                  onClick={() => {
+                                    navigate({ kind: 'magisterium', munus: munusKey, category: ck });
+                                    setShowMagToc(false);
+                                  }}
+                                  className="w-full rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between cursor-pointer"
+                                  style={{
+                                    backgroundColor: active ? `${accent}18` : 'var(--bg)',
+                                    borderColor: active ? accent : 'var(--border)',
+                                    color: active ? accent : 'var(--text)',
+                                  }}
+                                >
+                                  <span className="font-display font-semibold text-sm">
+                                    {i18n.magisteriumCategoryTitle(ck, language)}
+                                  </span>
+                                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                    {cnt} dok
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
+
+          {route.kind === 'lagu' && (() => {
+            const activeBook = route.book || 'PUJI_SYUKUR';
+            const bookTitle =
+              activeBook === 'BETK' ? 'BETK' : activeBook === 'MADAH_BAKTI' ? 'Madah Bakti' : 'Puji Syukur';
+            const options: { code: 'PUJI_SYUKUR' | 'MADAH_BAKTI' | 'BETK'; label: string; icon: React.ReactNode }[] = [
+              { code: 'PUJI_SYUKUR', label: 'Puji Syukur', icon: <PujiSyukurIcon size={17} /> },
+              { code: 'MADAH_BAKTI', label: 'Madah Bakti', icon: <MadahBaktiIcon size={17} /> },
+              { code: 'BETK', label: 'BETK (Batak Toba)', icon: <BetkIcon size={17} /> },
+            ];
+            return (
+              <SimpleCollectionView
+                title={bookTitle}
+                bannerUrl={mediaByKey[`book:${activeBook}`]}
+                palette={palette}
+                darkTheme={darkTheme}
+                onOpenMenu={() => setDrawerOpen(true)}
+                right={
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowHymnDropdown((v) => !v)}
+                      aria-label="Pilih Buku Lagu"
+                      className="p-2.5 rounded-xl border cursor-pointer"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: accent }}
+                    >
+                      <List size={18} />
+                    </button>
+                    {showHymnDropdown && (
+                      <div
+                        className="absolute right-0 top-12 z-40 w-56 rounded-2xl border p-1.5 shadow-2xl space-y-0.5"
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                      >
+                        {options.map((opt) => {
+                          const selected = activeBook === opt.code;
+                          return (
+                            <button
+                              key={opt.code}
+                              type="button"
+                              onClick={() => {
+                                navigate({ kind: 'lagu', book: opt.code });
+                                setShowHymnDropdown(false);
+                              }}
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs cursor-pointer hover:opacity-90"
+                              style={{
+                                backgroundColor: selected ? `${accent}18` : 'transparent',
+                                color: selected ? accent : 'var(--text)',
+                                fontWeight: selected ? 700 : 500,
+                              }}
+                            >
+                              <span className="inline-flex items-center gap-2.5">
+                                {opt.icon}
+                                <span>{opt.label}</span>
+                              </span>
+                              {selected && <Check size={14} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                }
+                items={hymns
+                  .filter((h) => h.book === activeBook)
+                  .map((h) => ({
+                    id: h.id,
+                    badge: `No. ${h.number} · ${h.category}`,
+                    title: h.title,
+                    body: `${h.refrain ? `Refren: ${h.refrain}\n\n` : ''}${h.verses}`,
+                    footer: h.notes,
+                    photoUrl: mediaByKey[`hymn:${h.id}`],
+                  }))}
+              />
+            );
+          })()}
 
           {route.kind === 'pengumuman' && (
             <SimpleCollectionView
-              title="Pengumuman"
-              subtitle="Warta & Pembaruan"
+              title={i18n.headingAnnouncements(language)}
+              latinSubTitle={showIdSub ? 'Pengumuman' : undefined}
               palette={palette}
               darkTheme={darkTheme}
               onOpenMenu={() => setDrawerOpen(true)}
@@ -519,6 +730,27 @@ export function App() {
                 body: a.body,
                 photoUrl: mediaByKey[`ann:${a.id}`],
               }))}
+            />
+          )}
+
+          {route.kind === 'profile' && (
+            <ProfileView
+              language={language}
+              latinIncludeIndonesian={latinIncludeIndonesian}
+              displayName={activeProfileName}
+              email={activeProfileEmail}
+              photoUrl={activeProfilePhoto}
+              isGoogleSignedIn={Boolean(user)}
+              palette={palette}
+              darkTheme={darkTheme}
+              onOpenMenu={() => setDrawerOpen(true)}
+              onSaveProfile={(name, photo) => {
+                setProfileNameOverride(name);
+                setProfilePhotoOverride(photo);
+              }}
+              onSignOut={handleSignOut}
+              onDeleteAccount={handleDeleteAccount}
+              onToast={showToast}
             />
           )}
 
@@ -608,6 +840,7 @@ export function App() {
       <FloatingFooter
         visible={footerVisible}
         route={route}
+        language={language}
         onNavigate={navigate}
         palette={palette}
         darkTheme={darkTheme}

@@ -34,9 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.data.AppLanguage
 import com.example.data.LiturgicalDayInfo
 import com.example.ui.AppRoute
+import com.example.ui.AppStrings
 import com.example.ui.FooterTab
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalSanctuaryColors
@@ -61,6 +64,7 @@ fun shareText(context: Context, subject: String, text: String) {
 fun FloatingSanctuaryFooter(
     visible: Boolean,
     activeTab: FooterTab?,
+    language: AppLanguage = AppLanguage.INDONESIAN,
     onSelectTab: (FooterTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -95,7 +99,7 @@ fun FloatingSanctuaryFooter(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FooterPillItem(
-                    label = "Beranda",
+                    label = AppStrings.navHome(language),
                     icon = Icons.Rounded.Home,
                     selected = activeTab == FooterTab.BERANDA,
                     tag = "footer_beranda",
@@ -103,7 +107,7 @@ fun FloatingSanctuaryFooter(
                     modifier = Modifier.weight(0.86f)
                 )
                 FooterPillItem(
-                    label = "Kitab Suci",
+                    label = AppStrings.navBible(language),
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                     selected = activeTab == FooterTab.ALKITAB,
                     tag = "footer_alkitab",
@@ -111,7 +115,7 @@ fun FloatingSanctuaryFooter(
                     modifier = Modifier.weight(0.98f)
                 )
                 FooterPillItem(
-                    label = "Kalender Liturgi",
+                    label = AppStrings.navCalendar(language),
                     icon = Icons.Rounded.CalendarMonth,
                     selected = activeTab == FooterTab.KALENDER_LITURGI,
                     tag = "footer_kalender_liturgi",
@@ -119,7 +123,7 @@ fun FloatingSanctuaryFooter(
                     modifier = Modifier.weight(1.38f)
                 )
                 FooterPillItem(
-                    label = "Ibadah",
+                    label = AppStrings.navWorship(language),
                     icon = Icons.Rounded.Church,
                     selected = activeTab == FooterTab.PERAYAAN_IBADAH,
                     tag = "footer_perayaan_ibadah",
@@ -191,11 +195,21 @@ private fun FooterPillItem(
 fun SanctuaryDrawerSheet(
     currentRoute: AppRoute,
     liturgicalDay: LiturgicalDayInfo,
+    language: AppLanguage,
+    latinIncludeIndonesian: Boolean,
+    darkTheme: Boolean,
+    profileName: String,
+    profileEmail: String,
+    profilePhotoUrl: String,
     isAdmin: Boolean,
     previewAsReader: Boolean,
+    onToggleDarkTheme: (Boolean) -> Unit,
     onNavigate: (AppRoute) -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
+    val showIdSub = language == AppLanguage.LATIN && latinIncludeIndonesian
+    val initials = profileName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "BK" }
+
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
@@ -209,56 +223,120 @@ fun SanctuaryDrawerSheet(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
-            // Editorial Sanctuary Header
-            Box(
+            // Top bar: Dark/Light theme switch attached to top of sidebar
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(extra.liturgical.heroFill)
-                    .padding(16.dp)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(extra.liturgical.heroAccentDot)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                        contentDescription = if (darkTheme) "Mode Gelap" else "Mode Terang",
+                        tint = extra.activeAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (darkTheme) "Mode Gelap" else "Mode Terang",
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Switch(
+                    checked = darkTheme,
+                    onCheckedChange = onToggleDarkTheme,
+                    modifier = Modifier.testTag("drawer_theme_switch")
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Profile Card at top of sidebar above Beranda
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = extra.liturgical.heroFill,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onNavigate(AppRoute.Profile) }
+                    .testTag("drawer_profile_item")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, extra.liturgical.heroInk.copy(alpha = 0.4f), CircleShape)
+                            .background(extra.liturgical.heroInk.copy(alpha = 0.14f))
+                    ) {
+                        if (profilePhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = profilePhotoUrl,
+                                contentDescription = profileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = initials,
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = extra.liturgical.heroInk
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "KALENDER LITURGI",
-                            fontFamily = InterFontFamily,
+                            text = profileName.ifBlank { "Sahabat Beriman" },
+                            fontFamily = LoraFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
+                            fontSize = 15.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = extra.liturgical.heroInk
+                        )
+                        Text(
+                            text = profileEmail.ifBlank { "Ketuk untuk kelola profil" },
+                            fontFamily = InterFontFamily,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = extra.liturgical.heroInkMuted
                         )
+                        Text(
+                            text = "${liturgicalDay.seasonNameId} · Tahun ${liturgicalDay.sundayCycle} · Siklus ${liturgicalDay.weekdayCycle}",
+                            fontFamily = InterFontFamily,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = extra.liturgical.heroInkMuted.copy(alpha = 0.85f)
+                        )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Bibel Katolik Hata Batak Toba",
-                        fontFamily = LoraFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                        color = extra.liturgical.heroInk
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${liturgicalDay.seasonNameId} · Thn ${liturgicalDay.sundayCycle} / ${liturgicalDay.weekdayCycle}",
-                        fontFamily = InterFontFamily,
-                        fontSize = 12.sp,
-                        color = extra.liturgical.heroInkMuted
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Buka profil",
+                        tint = extra.liturgical.heroInkMuted
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Standalone: Beranda
             DrawerSubItem(
-                label = "Beranda",
+                label = AppStrings.navHome(language),
+                latinSubLabel = if (showIdSub) "Beranda" else null,
                 icon = Icons.Rounded.Home,
                 selected = currentRoute is AppRoute.Beranda,
                 isTopLevelHeading = true,
@@ -269,23 +347,30 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Firman Allah
-            DrawerHeading("Firman Allah", Icons.AutoMirrored.Rounded.MenuBook)
+            DrawerHeading(
+                title = AppStrings.headingWordOfGod(language),
+                latinSubLabel = if (showIdSub) "Firman Allah" else null,
+                icon = Icons.AutoMirrored.Rounded.MenuBook
+            )
             DrawerSubItem(
-                label = "Kitab Suci Perjanjian Lama",
+                label = if (language == AppLanguage.INDONESIAN) "Kitab Suci Perjanjian Lama" else AppStrings.subOldTestament(language),
+                latinSubLabel = if (showIdSub) "Kitab Suci Perjanjian Lama" else null,
                 icon = Icons.AutoMirrored.Rounded.MenuBook,
                 selected = currentRoute is AppRoute.Alkitab && currentRoute.initialTestament == "OT",
                 tag = "drawer_ot",
                 onClick = { onNavigate(AppRoute.Alkitab(initialTestament = "OT")) }
             )
             DrawerSubItem(
-                label = "Kitab Suci Deutrokanonika",
+                label = if (language == AppLanguage.INDONESIAN) "Kitab Suci Deutrokanonika" else AppStrings.subDeutero(language),
+                latinSubLabel = if (showIdSub) "Kitab Suci Deutrokanonika" else null,
                 icon = Icons.Rounded.AutoStories,
                 selected = currentRoute is AppRoute.Alkitab && currentRoute.initialTestament == "DEUTERO",
                 tag = "drawer_deutero",
                 onClick = { onNavigate(AppRoute.Alkitab(initialTestament = "DEUTERO")) }
             )
             DrawerSubItem(
-                label = "Kitab Suci Perjanjian Baru",
+                label = if (language == AppLanguage.INDONESIAN) "Kitab Suci Perjanjian Baru" else AppStrings.subNewTestament(language),
+                latinSubLabel = if (showIdSub) "Kitab Suci Perjanjian Baru" else null,
                 icon = Icons.Rounded.Book,
                 selected = currentRoute is AppRoute.Alkitab && currentRoute.initialTestament == "NT",
                 tag = "drawer_nt",
@@ -296,7 +381,8 @@ fun SanctuaryDrawerSheet(
 
             // Kalender Liturgi
             DrawerSubItem(
-                label = "Kalender Liturgi",
+                label = AppStrings.navCalendar(language),
+                latinSubLabel = if (showIdSub) "Kalender Liturgi" else null,
                 icon = Icons.Rounded.CalendarMonth,
                 selected = currentRoute is AppRoute.KalenderLiturgi,
                 isTopLevelHeading = true,
@@ -307,76 +393,131 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Ibadah
-            DrawerHeading("Ibadah", Icons.Rounded.Church)
+            DrawerHeading(
+                title = AppStrings.navWorship(language),
+                latinSubLabel = if (showIdSub) "Ibadah" else null,
+                icon = Icons.Rounded.Church
+            )
             DrawerSubItem(
-                "Warna Liturgi",
+                AppStrings.liturgicalColorsTitle(language),
                 Icons.Rounded.Palette,
                 currentRoute is AppRoute.ArtiWarnaLiturgi,
+                latinSubLabel = if (showIdSub) "Warna Liturgi" else null,
                 tag = "drawer_arti_warna"
             ) { onNavigate(AppRoute.ArtiWarnaLiturgi) }
-            DrawerSubItem("Kumpulan Doa", Icons.Rounded.VolunteerActivism, currentRoute is AppRoute.KumpulanDoa, tag = "drawer_doa") {
-                onNavigate(AppRoute.KumpulanDoa)
-            }
-            DrawerSubItem("Doa Rosario", LiturgicalIcons.Rosary, currentRoute is AppRoute.DoaRosario, tag = "drawer_rosario") {
-                onNavigate(AppRoute.DoaRosario)
-            }
-            DrawerSubItem("Doa Novena", Icons.Rounded.SelfImprovement, currentRoute is AppRoute.DoaNovena, tag = "drawer_novena") {
-                onNavigate(AppRoute.DoaNovena)
-            }
             DrawerSubItem(
-                "Tata Perayaan Ekaristi",
+                AppStrings.prayersTitle(language),
+                Icons.Rounded.VolunteerActivism,
+                currentRoute is AppRoute.KumpulanDoa,
+                latinSubLabel = if (showIdSub) "Kumpulan Doa" else null,
+                tag = "drawer_doa"
+            ) { onNavigate(AppRoute.KumpulanDoa) }
+            DrawerSubItem(
+                AppStrings.rosaryTitle(language),
+                LiturgicalIcons.Rosary,
+                currentRoute is AppRoute.DoaRosario,
+                latinSubLabel = if (showIdSub) "Doa Rosario" else null,
+                tag = "drawer_rosario"
+            ) { onNavigate(AppRoute.DoaRosario) }
+            DrawerSubItem(
+                AppStrings.novenaTitle(language),
+                Icons.Rounded.SelfImprovement,
+                currentRoute is AppRoute.DoaNovena,
+                latinSubLabel = if (showIdSub) "Doa Novena" else null,
+                tag = "drawer_novena"
+            ) { onNavigate(AppRoute.DoaNovena) }
+            DrawerSubItem(
+                AppStrings.eucharistTitle(language),
                 LiturgicalIcons.Eucharist,
                 currentRoute is AppRoute.WorshipGuide && currentRoute.guideType == "EUKARISTI",
+                latinSubLabel = if (showIdSub) "Tata Perayaan Ekaristi" else null,
                 tag = "drawer_ekaristi"
             ) { onNavigate(AppRoute.WorshipGuide("EUKARISTI")) }
             DrawerSubItem(
-                "Tata Perayaan Liturgi Sabda",
+                AppStrings.liturgyWordTitle(language),
                 LiturgicalIcons.LiturgyWord,
                 currentRoute is AppRoute.WorshipGuide && currentRoute.guideType == "LITURGI_SABDA",
+                latinSubLabel = if (showIdSub) "Tata Perayaan Liturgi Sabda" else null,
                 tag = "drawer_liturgi_sabda"
             ) { onNavigate(AppRoute.WorshipGuide("LITURGI_SABDA")) }
             DrawerSubItem(
-                "Teks Misa",
+                AppStrings.massTextsTitle(language),
                 Icons.Rounded.Article,
                 currentRoute is AppRoute.WorshipGuide && currentRoute.guideType == "TEKS_MISA",
+                latinSubLabel = if (showIdSub) "Teks Misa" else null,
                 tag = "drawer_teks_misa"
             ) { onNavigate(AppRoute.WorshipGuide("TEKS_MISA")) }
 
             DrawerSectionRule()
 
             // Magisterium dan Ajaran Gereja Katolik
-            DrawerHeading("Magisterium dan Ajaran Gereja Katolik", LiturgicalIcons.Magisterium)
+            DrawerHeading(
+                title = AppStrings.headingMagisterium(language),
+                latinSubLabel = if (showIdSub) "Magisterium dan Ajaran Gereja Katolik" else null,
+                icon = LiturgicalIcons.Magisterium
+            )
             DrawerSubHeading("Munus Docendi")
             DrawerSubItem(
-                "Doctrine & Katekismus (CCC)",
+                AppStrings.magisteriumCategoryTitle("DOCTRINE", language),
                 Icons.Rounded.School,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI",
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOCTRINE",
                 indent = 20.dp,
-                tag = "drawer_munus_docendi"
+                latinSubLabel = if (showIdSub) "Doctrine" else null,
+                tag = "drawer_docendi_doctrine"
             ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOCTRINE")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("DOGMA", language),
+                Icons.Rounded.Verified,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOGMA",
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Dogma" else null,
+                tag = "drawer_docendi_dogma"
+            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOGMA")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("KATEKISMUS", language),
+                Icons.AutoMirrored.Rounded.MenuBook,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && (currentRoute.initialCategory == "KATEKISMUS" || currentRoute.initialCategory == null),
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Katekismus (CCC)" else null,
+                tag = "drawer_docendi_katekismus"
+            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "KATEKISMUS")) }
 
             DrawerSubHeading("Munus Regendi")
             DrawerSubItem(
-                "Hukum Kanonik (CoCL / KHK)",
+                AppStrings.magisteriumCategoryTitle("COCL_KHK", language),
                 Icons.Rounded.Gavel,
                 currentRoute is AppRoute.Magisterium && currentRoute.munus == "REGENDI",
                 indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Hukum Kanonik" else null,
                 tag = "drawer_munus_regendi"
-            ) { onNavigate(AppRoute.Magisterium("REGENDI")) }
+            ) { onNavigate(AppRoute.Magisterium("REGENDI", "COCL_KHK")) }
 
             DrawerSubHeading("Munus Sanctificandi")
             DrawerSubItem(
-                "Dokumen Liturgi & Sakramen",
+                AppStrings.magisteriumCategoryTitle("LITURGI", language),
                 Icons.Rounded.AutoAwesome,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI",
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && currentRoute.initialCategory == "LITURGI",
                 indent = 20.dp,
-                tag = "drawer_munus_sanctificandi"
-            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI")) }
+                latinSubLabel = if (showIdSub) "Liturgi" else null,
+                tag = "drawer_sanctificandi_liturgi"
+            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "LITURGI")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("DOKUMEN_LITURGI", language),
+                Icons.Rounded.Description,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && (currentRoute.initialCategory == "DOKUMEN_LITURGI" || currentRoute.initialCategory == null),
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Dokumen Liturgi" else null,
+                tag = "drawer_sanctificandi_dokumen"
+            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "DOKUMEN_LITURGI")) }
 
             DrawerSectionRule()
 
             // Buku Lagu
-            DrawerHeading("Buku Lagu", Icons.Rounded.LibraryMusic)
+            DrawerHeading(
+                title = AppStrings.headingHymnal(language),
+                latinSubLabel = if (showIdSub) "Buku Lagu" else null,
+                icon = Icons.Rounded.LibraryMusic
+            )
             DrawerSubItem(
                 "Puji Syukur",
                 LiturgicalIcons.PujiSyukur,
@@ -400,7 +541,8 @@ fun SanctuaryDrawerSheet(
 
             // Pengumuman
             DrawerSubItem(
-                label = "Pengumuman",
+                label = AppStrings.headingAnnouncements(language),
+                latinSubLabel = if (showIdSub) "Pengumuman" else null,
                 icon = Icons.Rounded.Campaign,
                 selected = currentRoute is AppRoute.Pengumuman,
                 isTopLevelHeading = true,
@@ -411,16 +553,32 @@ fun SanctuaryDrawerSheet(
             DrawerSectionRule()
 
             // Aplikasi
-            DrawerHeading("Aplikasi", Icons.Rounded.Settings)
-            DrawerSubItem("Pengaturan", Icons.Rounded.Settings, currentRoute is AppRoute.Pengaturan, tag = "drawer_pengaturan") {
-                onNavigate(AppRoute.Pengaturan)
-            }
-            DrawerSubItem("Pengembang Aplikasi", Icons.Rounded.Info, currentRoute is AppRoute.PengembangAplikasi, tag = "drawer_pengembang") {
-                onNavigate(AppRoute.PengembangAplikasi)
-            }
-            DrawerSubItem("Persembahan Kasih", Icons.Rounded.FavoriteBorder, currentRoute is AppRoute.PersembahanKasih, tag = "drawer_persembahan") {
-                onNavigate(AppRoute.PersembahanKasih)
-            }
+            DrawerHeading(
+                title = AppStrings.headingApp(language),
+                latinSubLabel = if (showIdSub) "Aplikasi" else null,
+                icon = Icons.Rounded.Settings
+            )
+            DrawerSubItem(
+                AppStrings.settingsTitle(language),
+                Icons.Rounded.Settings,
+                currentRoute is AppRoute.Pengaturan,
+                latinSubLabel = if (showIdSub) "Pengaturan" else null,
+                tag = "drawer_pengaturan"
+            ) { onNavigate(AppRoute.Pengaturan) }
+            DrawerSubItem(
+                AppStrings.developerTitle(language),
+                Icons.Rounded.Info,
+                currentRoute is AppRoute.PengembangAplikasi,
+                latinSubLabel = if (showIdSub) "Pengembang Aplikasi" else null,
+                tag = "drawer_pengembang"
+            ) { onNavigate(AppRoute.PengembangAplikasi) }
+            DrawerSubItem(
+                AppStrings.offeringTitle(language),
+                Icons.Rounded.FavoriteBorder,
+                currentRoute is AppRoute.PersembahanKasih,
+                latinSubLabel = if (showIdSub) "Persembahan Kasih" else null,
+                tag = "drawer_persembahan"
+            ) { onNavigate(AppRoute.PersembahanKasih) }
 
             if (isAdmin && !previewAsReader) {
                 Spacer(Modifier.height(14.dp))
@@ -460,7 +618,11 @@ fun SanctuaryDrawerSheet(
 }
 
 @Composable
-private fun DrawerHeading(title: String, icon: ImageVector? = null) {
+private fun DrawerHeading(
+    title: String,
+    icon: ImageVector? = null,
+    latinSubLabel: String? = null
+) {
     val extra = LocalSanctuaryColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -475,15 +637,25 @@ private fun DrawerHeading(title: String, icon: ImageVector? = null) {
             )
             Spacer(Modifier.width(10.dp))
         }
-        Text(
-            text = title,
-            fontFamily = LoraFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
-            letterSpacing = 0.2.sp,
-            color = extra.activeAccent
-        )
+        Column {
+            Text(
+                text = title,
+                fontFamily = LoraFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.2.sp,
+                color = extra.activeAccent
+            )
+            if (!latinSubLabel.isNullOrBlank() && latinSubLabel != title) {
+                Text(
+                    text = latinSubLabel,
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -517,6 +689,7 @@ private fun DrawerSubItem(
     selected: Boolean,
     isTopLevelHeading: Boolean = false,
     indent: androidx.compose.ui.unit.Dp = 10.dp,
+    latinSubLabel: String? = null,
     tag: String,
     onClick: () -> Unit
 ) {
@@ -542,83 +715,92 @@ private fun DrawerSubItem(
             modifier = Modifier.size(if (isTopLevelHeading) 20.dp else 18.dp)
         )
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontFamily = if (isTopLevelHeading) LoraFontFamily else InterFontFamily,
-            fontWeight = when {
-                isTopLevelHeading -> FontWeight.Bold
-                selected -> FontWeight.SemiBold
-                else -> FontWeight.Medium
-            },
-            fontSize = if (isTopLevelHeading) 17.sp else 13.5.sp,
-            color = when {
-                isTopLevelHeading || selected -> extra.activeAccent
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 3,
-            lineHeight = if (isTopLevelHeading) 22.sp else 18.sp
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontFamily = if (isTopLevelHeading) LoraFontFamily else InterFontFamily,
+                fontWeight = when {
+                    isTopLevelHeading -> FontWeight.Bold
+                    selected -> FontWeight.SemiBold
+                    else -> FontWeight.Medium
+                },
+                fontSize = if (isTopLevelHeading) 17.sp else 13.5.sp,
+                color = when {
+                    isTopLevelHeading || selected -> extra.activeAccent
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 3,
+                lineHeight = if (isTopLevelHeading) 22.sp else 18.sp
+            )
+            if (!latinSubLabel.isNullOrBlank() && latinSubLabel != label) {
+                Text(
+                    text = latinSubLabel,
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    maxLines = 2
+                )
+            }
+        }
     }
 }
 
+/**
+ * Standardized page header across the entire app:
+ * - Fixed top-left three-line menu button at identical coordinates on every page
+ * - Uniform 22.sp bold Lora title tinted in the daily liturgical color
+ * - No subtitle text below the title (except optional Latin->Indonesian companion line when LA+ID active)
+ */
 @Composable
 fun SubScreenHeader(
     title: String,
     subtitle: String? = null,
+    latinSubTitle: String? = null,
     onMenuClick: () -> Unit,
     onBackClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val extra = LocalSanctuaryColors.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .heightIn(min = 60.dp)
+            .padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onMenuClick, modifier = Modifier.testTag("header_menu_button")) {
-                Icon(
-                    Icons.Rounded.Menu,
-                    contentDescription = "Buka Menu",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            if (onBackClick != null) {
-                IconButton(onClick = onBackClick, modifier = Modifier.testTag("header_back_button")) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(
-                    text = title,
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    maxLines = 3,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        fontFamily = InterFontFamily,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = extra.activeAccent,
-                        maxLines = 2
-                    )
-                }
-            }
-            actions()
+        IconButton(onClick = onMenuClick, modifier = Modifier.testTag("header_menu_button")) {
+            Icon(
+                Icons.Rounded.Menu,
+                contentDescription = "Buka Menu",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
         }
+        Spacer(Modifier.width(2.dp))
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Text(
+                text = title,
+                fontFamily = LoraFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
+                maxLines = 2,
+                color = extra.activeAccent
+            )
+            if (!latinSubTitle.isNullOrBlank() && latinSubTitle != title) {
+                Text(
+                    text = latinSubTitle,
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        actions()
     }
 }
 

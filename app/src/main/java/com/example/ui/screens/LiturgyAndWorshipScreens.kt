@@ -31,11 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.data.AppLanguage
 import com.example.data.LiturgicalCalendarEngine
 import com.example.data.pickLocalized
 import com.example.ui.AppRoute
+import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
-import com.example.ui.components.LanguagePillBar
 import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
@@ -56,10 +57,13 @@ fun PerayaanIbadahHubScreen(
     val extra = LocalSanctuaryColors.current
     val day = viewModel.selectedDate.collectAsStateWithLifecycle().value
 
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Ibadah",
-            subtitle = "${day.seasonNameId} · Tahun ${day.sundayCycle} / ${day.weekdayCycle}",
+            title = AppStrings.navWorship(prefs.language),
+            latinSubTitle = if (showIdSub) "Ibadah" else null,
             onMenuClick = onOpenDrawer
         )
         LazyColumn(
@@ -221,17 +225,18 @@ fun PrayerCollectionScreen(
         }
     }
 
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+    val displayTitle = when (prayerTypeFilter) {
+        "ROSARY" -> AppStrings.rosaryTitle(prefs.language)
+        "NOVENA" -> AppStrings.novenaTitle(prefs.language)
+        else -> AppStrings.prayersTitle(prefs.language)
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = title,
-            subtitle = prefs.language.displayName,
-            onMenuClick = onOpenDrawer,
-            onBackClick = onBack
-        )
-        LanguagePillBar(
-            selected = prefs.language,
-            onSelect = viewModel::setLanguage,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            title = displayTitle,
+            latinSubTitle = if (showIdSub) title else null,
+            onMenuClick = onOpenDrawer
         )
         LazyColumn(
             modifier = Modifier
@@ -385,18 +390,23 @@ fun WorshipGuideScreen(
         viewModel.observeWorshipSteps(guideType)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
     val title = when (guideType) {
+        "EUKARISTI" -> AppStrings.eucharistTitle(prefs.language)
+        "LITURGI_SABDA" -> AppStrings.liturgyWordTitle(prefs.language)
+        else -> AppStrings.massTextsTitle(prefs.language)
+    }
+    val idTitle = when (guideType) {
         "EUKARISTI" -> "Tata Perayaan Ekaristi"
         "LITURGI_SABDA" -> "Tata Perayaan Liturgi Sabda"
         else -> "Teks Misa"
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SubScreenHeader(title = title, subtitle = prefs.language.displayName, onMenuClick = onOpenDrawer, onBackClick = onBack)
-        LanguagePillBar(
-            selected = prefs.language,
-            onSelect = viewModel::setLanguage,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        SubScreenHeader(
+            title = title,
+            latinSubTitle = if (showIdSub) idTitle else null,
+            onMenuClick = onOpenDrawer
         )
         LazyColumn(
             modifier = Modifier

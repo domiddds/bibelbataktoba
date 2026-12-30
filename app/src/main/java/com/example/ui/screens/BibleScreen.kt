@@ -1,13 +1,24 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -15,11 +26,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
@@ -33,8 +47,8 @@ import com.example.data.AppLanguage
 import com.example.data.local.BibleBookEntity
 import com.example.data.local.BibleVerseEntity
 import com.example.data.pickLocalized
+import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
-import com.example.ui.components.LanguagePillBar
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -56,6 +70,7 @@ fun BibleScreen(
     val extra = LocalSanctuaryColors.current
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val allBooks by viewModel.books.collectAsStateWithLifecycle()
+    val verseCounts by viewModel.verseCountsByBook.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
 
@@ -71,6 +86,13 @@ fun BibleScreen(
     val activeBook = remember(allBooks, selectedBookCode) {
         allBooks.firstOrNull { it.code == selectedBookCode } ?: allBooks.firstOrNull { it.code == "JHN" } ?: allBooks.firstOrNull()
     }
+    val maxChapters = (activeBook?.chapterCount ?: 1).coerceAtLeast(1)
+
+    LaunchedEffect(maxChapters, selectedChapter) {
+        if (selectedChapter > maxChapters) selectedChapter = 1
+        if (selectedChapter < 1) selectedChapter = 1
+    }
+
     val verses by remember(selectedBookCode, selectedChapter) {
         viewModel.observeVerses(selectedBookCode, selectedChapter)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -89,21 +111,53 @@ fun BibleScreen(
 
     val bookTitle = activeBook?.let {
         pickLocalized(prefs.language, it.nameBt, it.nameId, it.nameEn, it.nameLa)
-    } ?: "Kitab Suci"
+    } ?: AppStrings.navBible(prefs.language)
+
+    val latinIdSub = if (prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian && activeBook != null) {
+        "${activeBook.nameId} $selectedChapter"
+    } else null
+
+    val chapterStripState = rememberLazyListState()
+    LaunchedEffect(selectedBookCode, selectedChapter) {
+        val targetIdx = (selectedChapter - 1).coerceAtLeast(0)
+        chapterStripState.animateScrollToItem((targetIdx - 1).coerceAtLeast(0))
+    }
+
+    fun shiftChapter(delta: Int) {
+        val next = (selectedChapter + delta).coerceIn(1, maxChapters)
+        if (next != selectedChapter) {
+            selectedChapter = next
+            viewModel.setLastRead(selectedBookCode, next)
+        }
+    }
+
+    var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
             title = "$bookTitle $selectedChapter",
-            subtitle = null,
+            latinSubTitle = latinIdSub,
             onMenuClick = onOpenDrawer,
             actions = {
+                IconButton(
+                    onClick = { viewModel.setFontScale(prefs.fontScale - 0.1f) },
+                    modifier = Modifier.testTag("bible_font_down")
+                ) {
+                    Text("A-", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                IconButton(
+                    onClick = { viewModel.setFontScale(prefs.fontScale + 0.1f) },
+                    modifier = Modifier.testTag("bible_font_up")
+                ) {
+                    Text("A+", color = extra.activeAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
                 IconButton(
                     onClick = { showBookPicker = true },
                     modifier = Modifier.testTag("bible_book_picker_toggle")
                 ) {
                     Icon(
                         Icons.Rounded.ViewList,
-                        contentDescription = "Daftar Kitab Suci",
+                        contentDescription = AppStrings.bookListTitle(prefs.language),
                         tint = extra.activeAccent
                     )
                 }
@@ -120,26 +174,47 @@ fun BibleScreen(
             }
         )
 
-        // Language & Quick Controls Bar
-        Row(
+        // One-line scrollable chapter strip without scrollbar; unselected = number only, selected expands to "Pasal 1" / "Bindu 1" / "Chapter 1" / "Capitulum 1"
+        LazyRow(
+            state = chapterStripState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .testTag("bible_chapter_strip")
         ) {
-            LanguagePillBar(selected = prefs.language, onSelect = viewModel::setLanguage)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { viewModel.setFontScale(prefs.fontScale - 0.1f) }) {
-                    Text("A-", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = { viewModel.setFontScale(prefs.fontScale + 0.1f) }) {
-                    Text("A+", color = extra.activeAccent, fontWeight = FontWeight.Bold)
+            items((1..maxChapters).toList(), key = { "ch_$it" }) { ch ->
+                val isSelected = ch == selectedChapter
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .clickable {
+                            selectedChapter = ch
+                            viewModel.setLastRead(selectedBookCode, ch)
+                        }
+                        .animateContentSize(animationSpec = tween(180))
+                        .padding(horizontal = if (isSelected) 16.dp else 12.dp)
+                        .testTag("bible_chapter_chip_$ch")
+                ) {
+                    Text(
+                        text = if (isSelected) AppStrings.chapterLabel(prefs.language, ch) else "$ch",
+                        fontFamily = InterFontFamily,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = if (isSelected) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
 
-        // Main Book Reading View (always rendered underneath the floating Daftar Kitab Suci popup)
+        // Parallel Language Bar (only language selector allowed inside Kitab Suci)
         if (prefs.parallelEnabled) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -151,50 +226,55 @@ fun BibleScreen(
                         "Paralel:",
                         fontFamily = InterFontFamily,
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 items(AppLanguage.entries.filter { it != prefs.language }) { lang ->
-                        FilterChip(
-                            selected = prefs.parallelLanguage == lang,
-                            onClick = { viewModel.setParallel(true, lang) },
-                            label = { Text(lang.displayName, fontSize = 12.sp) }
-                        )
-                    }
+                    FilterChip(
+                        selected = prefs.parallelLanguage == lang,
+                        onClick = { viewModel.setParallel(true, lang) },
+                        label = { Text(lang.displayName, fontSize = 12.sp) }
+                    )
                 }
             }
+        }
+
+        // Reading Content with horizontal swipe left/right to move chapters
+        AnimatedContent(
+            targetState = selectedChapter,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { if (forward) it / 4 else -it / 4 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { if (forward) -it / 4 else it / 4 })
+            },
+            label = "chapterSwipeTransition",
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(selectedBookCode, selectedChapter, maxChapters) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragAccum = 0f },
+                        onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
+                        onDragEnd = {
+                            if (dragAccum < -80f) shiftChapter(1)
+                            else if (dragAccum > 80f) shiftChapter(-1)
+                            dragAccum = 0f
+                        }
+                    )
+                }
+        ) { animChapter ->
+            val displayVerses by remember(selectedBookCode, animChapter) {
+                viewModel.observeVerses(selectedBookCode, animChapter)
+            }.collectAsStateWithLifecycle(initialValue = if (animChapter == selectedChapter) verses else emptyList())
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(nestedScrollConnection),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 124.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 124.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Quick chapter chips for books with seeded sample chapters
-                val quickChapters = when (selectedBookCode) {
-                    "PSA" -> listOf(23, 1, 96)
-                    "TOB" -> listOf(12, 1)
-                    "LUK" -> listOf(2, 1)
-                    "1JN" -> listOf(2, 1)
-                    else -> listOf(1, 2, 3)
-                }
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(quickChapters) { ch ->
-                            FilterChip(
-                                selected = selectedChapter == ch,
-                                onClick = {
-                                    selectedChapter = ch
-                                    viewModel.setLastRead(selectedBookCode, ch)
-                                },
-                                label = { Text("Pasal $ch", fontFamily = InterFontFamily) }
-                            )
-                        }
-                    }
-                }
-
-                if (verses.isEmpty()) {
+                if (displayVerses.isEmpty()) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
@@ -209,7 +289,7 @@ fun BibleScreen(
                                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.activeAccent, modifier = Modifier.size(36.dp))
                                 Spacer(Modifier.height(10.dp))
                                 Text(
-                                    "Ayat $bookTitle $selectedChapter belum tersedia di cache awal.",
+                                    "Ayat $bookTitle $animChapter belum tersedia di cache awal.",
                                     fontFamily = LoraFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
@@ -217,7 +297,7 @@ fun BibleScreen(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "Admin dapat mengimpor Google Spreadsheet CSV untuk kitab ini melalui Admin Studio. Contoh lengkap tersedia pada Kejadian 1, Mazmur 23, Tobit 12, Lukas 2, Yohanes 1, dan 1 Yohanes 2.",
+                                    "Geser ke kiri/kanan untuk pindah pasal atau pilih kitab lain melalui ikon daftar. Contoh lengkap tersedia pada Kejadian 1, Mazmur 23, Tobit 12, Lukas 2, Yohanes 1, dan 1 Yohanes 2.",
                                     fontFamily = InterFontFamily,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -226,7 +306,7 @@ fun BibleScreen(
                         }
                     }
                 } else {
-                    items(verses, key = { it.id }) { verse ->
+                    items(displayVerses, key = { it.id }) { verse ->
                         val primaryText = pickLocalized(prefs.language, verse.textBt, verse.textId, verse.textEn, verse.textLa)
                         val secondaryText = pickLocalized(prefs.parallelLanguage, verse.textBt, verse.textId, verse.textEn, verse.textLa)
                         val isFav = favoriteIds.contains("VERSE_${verse.id}")
@@ -290,6 +370,7 @@ fun BibleScreen(
                 }
             }
         }
+    }
 
     // Floating Popup Modal: Daftar Kitab Suci
     if (showBookPicker) {
@@ -310,30 +391,23 @@ fun BibleScreen(
                     .testTag("daftar_kitab_suci_popup")
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Popup Header with explicit Close button
+                    // Header without subtitle + explicit Close button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+                            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Daftar Kitab Suci",
-                                fontFamily = LoraFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 21.sp,
-                                lineHeight = 26.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Kanon Katolik 73 Kitab",
-                                fontFamily = InterFontFamily,
-                                fontSize = 12.sp,
-                                color = extra.activeAccent
-                            )
-                        }
+                        Text(
+                            text = AppStrings.bookListTitle(prefs.language),
+                            fontFamily = LoraFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 21.sp,
+                            lineHeight = 26.sp,
+                            color = extra.activeAccent,
+                            modifier = Modifier.weight(1f)
+                        )
                         IconButton(
                             onClick = { showBookPicker = false },
                             modifier = Modifier.testTag("daftar_kitab_suci_close")
@@ -348,35 +422,69 @@ fun BibleScreen(
 
                     HorizontalDivider(color = extra.border.copy(alpha = 0.7f))
 
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Cari ayat atau kata kunci...", fontFamily = InterFontFamily, fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Hapus")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                    // Compact search bar
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, extra.border),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .testTag("bible_search_input")
-                    )
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .height(40.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        "Cari kitab atau ayat...",
+                                        fontFamily = InterFontFamily,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = InterFontFamily,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(extra.activeAccent),
+                                    modifier = Modifier.fillMaxWidth().testTag("bible_search_input")
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
 
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val tabs = listOf(
                             "ALL" to "Semua (73)",
-                            "OT" to "Perjanjian Lama",
-                            "DEUTERO" to "Deutrokanonika",
-                            "NT" to "Perjanjian Baru"
+                            "OT" to AppStrings.subOldTestament(prefs.language),
+                            "DEUTERO" to AppStrings.subDeutero(prefs.language),
+                            "NT" to AppStrings.subNewTestament(prefs.language)
                         )
                         items(tabs) { (code, label) ->
                             FilterChip(
@@ -391,7 +499,7 @@ fun BibleScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (searchQuery.trim().length >= 2) {
@@ -423,15 +531,67 @@ fun BibleScreen(
                                     }
                                 }
                             }
+                        } else if (selectedTestament == "ALL") {
+                            val groups = listOf(
+                                "OT" to AppStrings.subOldTestament(prefs.language),
+                                "DEUTERO" to AppStrings.subDeutero(prefs.language),
+                                "NT" to AppStrings.subNewTestament(prefs.language)
+                            )
+                            groups.forEachIndexed { gIdx, (code, label) ->
+                                val groupBooks = allBooks.filter { it.testament == code }
+                                if (groupBooks.isNotEmpty()) {
+                                    item(key = "section_header_$code") {
+                                        if (gIdx > 0) {
+                                            HorizontalDivider(
+                                                color = extra.border.copy(alpha = 0.7f),
+                                                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = label,
+                                            fontFamily = LoraFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = extra.activeAccent,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    items(groupBooks, key = { it.code }) { book ->
+                                        BookRowCard(
+                                            book = book,
+                                            verseCount = verseCounts[book.code] ?: 0,
+                                            lang = prefs.language,
+                                            selected = book.code == selectedBookCode,
+                                            onClick = {
+                                                selectedBookCode = book.code
+                                                selectedChapter = when (book.code) {
+                                                    "PSA" -> 23
+                                                    "TOB" -> 12
+                                                    "LUK" -> 2
+                                                    else -> 1
+                                                }
+                                                viewModel.setLastRead(selectedBookCode, selectedChapter)
+                                                showBookPicker = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                             items(filteredBooks, key = { it.code }) { book ->
                                 BookRowCard(
                                     book = book,
+                                    verseCount = verseCounts[book.code] ?: 0,
                                     lang = prefs.language,
                                     selected = book.code == selectedBookCode,
                                     onClick = {
                                         selectedBookCode = book.code
-                                        selectedChapter = if (book.code == "PSA") 23 else if (book.code == "TOB") 12 else if (book.code == "LUK") 2 else 1
+                                        selectedChapter = when (book.code) {
+                                            "PSA" -> 23
+                                            "TOB" -> 12
+                                            "LUK" -> 2
+                                            else -> 1
+                                        }
                                         viewModel.setLastRead(selectedBookCode, selectedChapter)
                                         showBookPicker = false
                                     }
@@ -487,6 +647,7 @@ fun BibleScreen(
 @Composable
 private fun BookRowCard(
     book: BibleBookEntity,
+    verseCount: Int,
     lang: AppLanguage,
     selected: Boolean,
     onClick: () -> Unit
@@ -498,6 +659,10 @@ private fun BookRowCard(
         "DEUTERO" -> "DK"
         else -> "PB"
     }
+    val chUnit = AppStrings.chapterUnit(lang)
+    val vUnit = AppStrings.verseUnit(lang)
+    val metaLine = "${book.chapterCount} $chUnit · $verseCount $vUnit"
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (selected) extra.activeAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
@@ -522,7 +687,7 @@ private fun BookRowCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontFamily = LoraFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text("${book.nameBt} · ${book.chapterCount} Pasal", fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(metaLine, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

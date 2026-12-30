@@ -587,6 +587,12 @@ object StarterSeedData {
             "Allah, yang dalam diri-Nya sendiri sempurna dan bahagia, telah memanggil manusia untuk berbagi kehidupan ilahi-Nya dalam Kristus.",
             "God calls every human person to share in His own blessed divine life through Christ.",
             "Deus omnes homines ad participandam vitam suam divinam vocat."),
+        MagisteriumDocEntity("dogma_1", "DOCENDI", "DOGMA", "DOGMA", "1", 4, "Trinitas & Inkarnasi",
+            "Hasadaon ni Trinitas dohot Inkarnasi", "Misteri Tritunggal Mahakudus", "Mystery of the Most Holy Trinity", "Mysterium Sanctissimae Trinitatis",
+            "Debata i Sada di bagasan tolu Pribadi: Ama, Anak, dohot Tondi Parbadia.",
+            "Allah itu Esa dalam tiga Pribadi yang setara dan kekal: Bapa, Putra, dan Roh Kudus. Misteri Tritunggal adalah misteri sentral iman dan hidup Kristiani.",
+            "The mystery of the Most Holy Trinity is the central mystery of Christian faith and life: one God in three Divine Persons.",
+            "Mysterium Sanctissimae Trinitatis est mysterium centrale fidei et vitae christianae."),
 
         // Munus Regendi
         MagisteriumDocEntity("cocl_204", "REGENDI", "COCL_KHK", "KHK / CoCL", "Kan. 204", 10, "Umat Beriman Kristiani",
@@ -614,7 +620,13 @@ object StarterSeedData {
             "Huria mangapoi asa sude umat mangihuthon liturgi secara sadar dohot aktif.",
             "Bunda Gereja sangat menginginkan supaya semua orang beriman dibimbing ke arah partisipasi yang penuh, sadar, dan aktif dalam perayaan-perayaan liturgis.",
             "Mother Church earnestly desires that all the faithful should be led to that fully conscious and active participation in liturgical celebrations.",
-            "Valde cupit Mater Ecclesia ut fideles universi ad plenam illam, consciam atque actuosam liturgicarum celebrationum participationem ducantur.")
+            "Valde cupit Mater Ecclesia ut fideles universi ad plenam illam, consciam atque actuosam liturgicarum celebrationum participationem ducantur."),
+        MagisteriumDocEntity("liturgi_1", "SANCTIFICANDI", "LITURGI", "PUMR", "1", 22, "Pengantar Umum Misale Romawi",
+            "Liturgi Ekaristi", "Makna Perayaan Ekaristi", "Meaning of the Eucharistic Celebration", "De Celebratione Eucharistica",
+            "Perayaan Ekaristi i ma sumber dohot puncak ni ngolu ni Huria.",
+            "Perayaan Misa merupakan tindakan Kristus dan umat Allah yang tersusun secara hierarkis, serta menjadi pusat seluruh kehidupan Kristiani bagi Gereja universal dan lokal.",
+            "The celebration of Mass, as the action of Christ and of the People of God arrayed hierarchically, is the center of the whole Christian life.",
+            "Celebratio Missae, ut actio Christi et populi Dei hierarchice ordinati, centrum est totius vitae christianae.")
     )
 
     val hymns: List<HymnEntity> = listOf(

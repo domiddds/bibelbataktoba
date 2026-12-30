@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="20dp"
+    android:viewportWidth="30"
+    android:viewportHeight="20">
+    <!-- 2:3 landscape tricolor flag: White (top), Red (middle), Black (bottom) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,0H30V6.67H0Z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M0,6.67H30V13.34H0Z" />
+    <path
+        android:fillColor="#181818"
+        android:pathData="M0,13.34H30V20H0Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#66888888"
+        android:strokeWidth="0.8"
+        android:pathData="M0.4,0.4H29.6V19.6H0.4Z" />
+</vector>

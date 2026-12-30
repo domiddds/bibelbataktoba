@@ -30,9 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.notifications.ReminderScheduler
+import com.example.data.AppLanguage
 import com.example.ui.AppRoute
+import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
-import com.example.ui.components.LanguagePillBar
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.*
@@ -69,16 +70,13 @@ fun PengaturanScreen(
         }
     }
 
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            "Pengaturan",
-            when {
-                viewModel.isCloudAdmin -> user?.email ?: "Admin Terverifikasi"
-                viewModel.isPreviewAdmin -> "Mode Admin Pratinjau (Lokal)"
-                else -> user?.email ?: "Preferensi & Notifikasi"
-            },
-            onMenuClick = onOpenDrawer,
-            onBackClick = onBack
+            title = AppStrings.settingsTitle(prefs.language),
+            latinSubTitle = if (showIdSub) "Pengaturan" else null,
+            onMenuClick = onOpenDrawer
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
@@ -170,8 +168,7 @@ fun PengaturanScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Bahasa & Tampilan", fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        LanguagePillBar(selected = prefs.language, onSelect = viewModel::setLanguage)
+                        Text("Tampilan & Warna Liturgi", fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -331,7 +328,7 @@ fun FavoritSayaScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SubScreenHeader("Favorit Saya", "${favorites.size} item tersimpan", onMenuClick = onOpenDrawer, onBackClick = onBack)
+        SubScreenHeader(title = "Favorit Saya", onMenuClick = onOpenDrawer)
         if (favorites.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -390,7 +387,7 @@ fun StaticInfoScreen(
 ) {
     val extra = LocalSanctuaryColors.current
     Column(modifier = Modifier.fillMaxSize()) {
-        SubScreenHeader(title, subtitle, onMenuClick = onOpenDrawer, onBackClick = onBack)
+        SubScreenHeader(title = title, onMenuClick = onOpenDrawer)
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Surface(
                 shape = RoundedCornerShape(24.dp),

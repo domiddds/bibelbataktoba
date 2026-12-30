@@ -72,8 +72,13 @@ class ContentRepository(
             dao.upsertHymns(StarterSeedData.hymns)
             dao.upsertAnnouncements(StarterSeedData.announcements)
             dao.upsertAppConfig(StarterSeedData.appConfig)
-        } else if (dao.countReadings() < StarterSeedData.dailyReadings.size) {
-            dao.upsertReadings(StarterSeedData.dailyReadings)
+        } else {
+            if (dao.countReadings() < StarterSeedData.dailyReadings.size) {
+                dao.upsertReadings(StarterSeedData.dailyReadings)
+            }
+            if (dao.countMagisterium() < StarterSeedData.magisteriumDocs.size) {
+                dao.upsertMagisterium(StarterSeedData.magisteriumDocs)
+            }
         }
     }
 
@@ -92,6 +97,8 @@ class ContentRepository(
     fun observeBooks() = dao.observeAllBooks()
     fun observeVerses(bookCode: String, chapter: Int) = dao.observeVerses(bookCode, chapter)
     fun observeAvailableChapters(bookCode: String) = dao.observeAvailableChapters(bookCode)
+    fun observeVerseCountsByBook(): Flow<Map<String, Int>> =
+        dao.observeVerseCountsByBook().map { list -> list.associate { it.bookCode to it.cnt } }
     fun searchVerses(query: String) = dao.searchVerses(query)
     fun observeReadings() = dao.observeAllReadings()
     fun observeReadingForDate(dateKey: String) = dao.observeReadingForDate(dateKey)

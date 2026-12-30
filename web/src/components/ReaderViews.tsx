@@ -24,6 +24,8 @@ import {
   type LiturgicalDayInfo,
   type LiturgicalPalette,
 } from '../lib/liturgy';
+import { i18n } from '../lib/i18n';
+import { LanguageDropdown } from './FlagBadge';
 import {
   LANGUAGE_OPTIONS,
   pickLocalized,
@@ -95,26 +97,32 @@ async function shareText(title: string, text: string, onToast: (m: string) => vo
 export const PageHeader: React.FC<{
   title: string;
   subtitle?: string;
+  latinSubTitle?: string;
   onOpenMenu: () => void;
   accent: string;
   right?: React.ReactNode;
-}> = ({ title, subtitle, onOpenMenu, accent, right }) => (
-  <header className="flex items-start justify-between gap-3 mb-5">
-    <div className="flex items-start gap-3 min-w-0 flex-1">
+}> = ({ title, latinSubTitle, onOpenMenu, accent, right }) => (
+  <header className="flex items-center justify-between gap-2 mb-5 min-h-[48px]">
+    <div className="flex items-center gap-2.5 min-w-0 flex-1">
       <button
         type="button"
         onClick={onOpenMenu}
         aria-label="Buka menu"
-        className="lg:hidden p-2.5 rounded-xl border shrink-0 cursor-pointer mt-0.5"
+        className="lg:hidden p-2.5 rounded-xl border shrink-0 cursor-pointer"
         style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
       >
         <Menu size={18} />
       </button>
       <div className="min-w-0 flex-1">
-        <h1 className="font-display font-bold text-xl sm:text-2xl leading-snug break-words">{title}</h1>
-        {subtitle && (
-          <p className="text-xs leading-relaxed mt-0.5 break-words" style={{ color: accent }}>
-            {subtitle}
+        <h1
+          className="font-display font-bold text-[22px] leading-snug break-words"
+          style={{ color: accent }}
+        >
+          {title}
+        </h1>
+        {latinSubTitle && latinSubTitle !== title && (
+          <p className="text-[11px] leading-tight mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+            {latinSubTitle}
           </p>
         )}
       </div>
@@ -128,7 +136,9 @@ interface BerandaProps {
   palette: LiturgicalPalette;
   darkTheme: boolean;
   language: AppLanguage;
+  latinIncludeIndonesian: boolean;
   onLanguageChange: (l: AppLanguage) => void;
+  onToggleLatinIndonesian: (includeId: boolean) => void;
   reading: DailyReading | null;
   saint: Saint | null;
   dailyVerse: BibleVerse | null;
@@ -149,7 +159,9 @@ export const BerandaView: React.FC<BerandaProps> = ({
   palette,
   darkTheme,
   language,
+  latinIncludeIndonesian,
   onLanguageChange,
+  onToggleLatinIndonesian,
   reading,
   saint,
   dailyVerse,
@@ -168,15 +180,9 @@ export const BerandaView: React.FC<BerandaProps> = ({
   const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
   const [readingPopup, setReadingPopup] = useState<{ label: string; ref: string; text: string } | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const touchStartX = useRef<number | null>(null);
 
-  const greeting =
-    language === 'bt'
-      ? 'Horas & Dame,'
-      : language === 'en'
-        ? 'Grace and Peace,'
-        : language === 'la'
-          ? 'Pax Domini,'
-          : 'Berkah Dalem,';
+  const greeting = i18n.greeting(language);
   const colorLabel =
     language === 'bt'
       ? palette.labelBt
@@ -240,10 +246,23 @@ export const BerandaView: React.FC<BerandaProps> = ({
     : [];
 
   return (
-    <div className="space-y-5">
-      {/* Greeting Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+    <div
+      className="space-y-5"
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        if (touchStartX.current - endX > 80) {
+          onOpenMenu();
+        }
+        touchStartX.current = null;
+      }}
+    >
+      {/* Top Bar: [Menu] [Profile Avatar] [Greeting + Name] ... [LanguageDropdown] */}
+      <div className="flex items-center justify-between gap-2.5 min-h-[48px]">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenMenu}
@@ -253,32 +272,39 @@ export const BerandaView: React.FC<BerandaProps> = ({
           >
             <Menu size={18} />
           </button>
+          <button
+            type="button"
+            onClick={() => onNavigate({ kind: 'profile' })}
+            aria-label="Buka profil"
+            className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition hover:opacity-90"
+            style={{
+              border: `2px solid ${accent}`,
+              backgroundColor: 'var(--surface-elevated)',
+              color: accent,
+            }}
+          >
+            {userPhoto ? (
+              <img src={userPhoto} alt={userName} className="w-full h-full object-cover" />
+            ) : (
+              <span className="font-display font-bold text-xs">{initials || 'BK'}</span>
+            )}
+          </button>
           <div className="min-w-0 flex-1">
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-[11px] leading-tight truncate" style={{ color: 'var(--text-muted)' }}>
               {greeting}
             </p>
-            <h1 className="font-display font-bold text-2xl sm:text-3xl leading-snug break-words mt-0.5">
+            <h1 className="font-display font-bold text-lg sm:text-xl leading-snug truncate">
               {userName}
             </h1>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate({ kind: 'pengaturan' })}
-          aria-label="Buka profil dan pengaturan"
-          className="w-12 h-12 rounded-full overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition hover:opacity-90"
-          style={{
-            border: `2px solid ${accent}`,
-            backgroundColor: 'var(--surface-elevated)',
-            color: accent,
-          }}
-        >
-          {userPhoto ? (
-            <img src={userPhoto} alt={userName} className="w-full h-full object-cover" />
-          ) : (
-            <span className="font-display font-bold text-sm">{initials || 'BK'}</span>
-          )}
-        </button>
+        <LanguageDropdown
+          language={language}
+          latinIncludeIndonesian={latinIncludeIndonesian}
+          accent={accent}
+          onSelectLanguage={onLanguageChange}
+          onToggleLatinIndonesian={onToggleLatinIndonesian}
+        />
       </div>
 
       {/* Optional admin-managed Beranda banner (skipped if empty) */}
@@ -311,11 +337,11 @@ export const BerandaView: React.FC<BerandaProps> = ({
                 className="text-xs font-bold uppercase tracking-[0.1em]"
                 style={{ color: palette.heroInkMuted }}
               >
-                Kalender Liturgi
+                {i18n.navCalendar(language)}
               </span>
             </div>
             <p className="text-[11px] font-medium mt-0.5 pl-4" style={{ color: palette.heroInkMuted }}>
-              Tahun {liturgicalDay.sundayCycle} • Siklus {liturgicalDay.weekdayCycle}
+              Tahun {liturgicalDay.sundayCycle} · Siklus {liturgicalDay.weekdayCycle}
             </p>
           </div>
           <span
@@ -360,7 +386,7 @@ export const BerandaView: React.FC<BerandaProps> = ({
         className="rounded-[26px] border p-5 sm:p-6"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <h2 className="font-display font-bold text-2xl mb-3">Bacaan Hari Ini</h2>
+        <h2 className="font-display font-bold text-2xl mb-3">{i18n.readingsToday(language)}</h2>
         <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
           {readingRows.map((row) => (
             <button
@@ -390,7 +416,7 @@ export const BerandaView: React.FC<BerandaProps> = ({
           }}
         >
           {speaking ? <Square size={16} /> : <Headphones size={18} />}
-          <span>{speaking ? 'Hentikan audio bacaan' : 'Dengarkan bacaan'}</span>
+          <span>{speaking ? 'Hentikan audio bacaan' : i18n.listenReadings(language)}</span>
         </button>
       </section>
 
@@ -408,7 +434,7 @@ export const BerandaView: React.FC<BerandaProps> = ({
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display font-bold text-xl">Ayat Hari Ini</h3>
+              <h3 className="font-display font-bold text-xl">{i18n.verseToday(language)}</h3>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -430,7 +456,6 @@ export const BerandaView: React.FC<BerandaProps> = ({
                 </button>
               </div>
             </div>
-            <LanguagePills language={language} onChange={onLanguageChange} palette={palette} darkTheme={darkTheme} />
             <p className="font-reading text-lg leading-relaxed">“{text}”</p>
             <p className="text-xs font-semibold" style={{ color: accent }}>
               {citation}
@@ -499,6 +524,7 @@ export const BibleView: React.FC<{
   verses: BibleVerse[];
   initialTestament?: 'OT' | 'DEUTERO' | 'NT';
   language: AppLanguage;
+  latinIncludeIndonesian?: boolean;
   onLanguageChange: (l: AppLanguage) => void;
   palette: LiturgicalPalette;
   darkTheme: boolean;
@@ -511,7 +537,7 @@ export const BibleView: React.FC<{
   verses,
   initialTestament = 'NT',
   language,
-  onLanguageChange,
+  latinIncludeIndonesian = false,
   palette,
   darkTheme,
   favoriteIds,
@@ -525,18 +551,58 @@ export const BibleView: React.FC<{
   const [selectedBook, setSelectedBook] = useState<string>(
     books.find((b) => (initialTestament ? b.testament === initialTestament : true))?.code || books[0]?.code || 'JHN'
   );
+  const [selectedChapter, setSelectedChapter] = useState<number>(1);
   const [showBookModal, setShowBookModal] = useState(false);
   const [search, setSearch] = useState('');
   const [parallel, setParallel] = useState(false);
+  const [parallelLang, setParallelLang] = useState<AppLanguage>(language === 'id' ? 'bt' : 'id');
+  const touchStartX = useRef<number | null>(null);
+  const chapterStripRef = useRef<HTMLDivElement | null>(null);
 
   const filteredBooks = useMemo(
     () => (testament === 'ALL' ? books : books.filter((b) => b.testament === testament)),
     [books, testament]
   );
   const bookObj = books.find((b) => b.code === selectedBook) || filteredBooks[0];
+  const maxChapters = Math.max(1, bookObj?.chapterCount || 1);
+
+  const verseCountByBook = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const v of verses) {
+      counts[v.bookCode] = (counts[v.bookCode] || 0) + 1;
+    }
+    return counts;
+  }, [verses]);
+
+  useEffect(() => {
+    const activeCode = bookObj?.code || selectedBook;
+    const available = verses.filter((v) => v.bookCode === activeCode).map((v) => v.chapter);
+    if (available.length > 0 && !available.includes(selectedChapter)) {
+      setSelectedChapter(available[0]);
+    } else if (selectedChapter > maxChapters) {
+      setSelectedChapter(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBook]);
+
+  useEffect(() => {
+    const strip = chapterStripRef.current;
+    const el = strip?.querySelector<HTMLButtonElement>(`[data-ch="${selectedChapter}"]`);
+    if (strip && el) {
+      const targetLeft = el.offsetLeft - (strip.clientWidth - el.clientWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+  }, [selectedChapter, selectedBook]);
+
+  const shiftChapter = (delta: number) => {
+    setSelectedChapter((prev) => Math.max(1, Math.min(maxChapters, prev + delta)));
+  };
+
   const bookTitle = bookObj
     ? pickLocalized(language, bookObj.nameBt, bookObj.nameId, bookObj.nameEn, bookObj.nameLa)
-    : 'Kitab Suci';
+    : i18n.navBible(language);
+  const latinIdSub =
+    language === 'la' && latinIncludeIndonesian && bookObj ? `${bookObj.nameId} ${selectedChapter}` : undefined;
 
   const displayedVerses = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -550,21 +616,56 @@ export const BibleView: React.FC<{
           v.bookCode.toLowerCase().includes(q)
       );
     }
-    return verses.filter((v) => v.bookCode === (bookObj?.code || selectedBook));
-  }, [verses, search, bookObj, selectedBook]);
+    return verses.filter((v) => v.bookCode === (bookObj?.code || selectedBook) && v.chapter === selectedChapter);
+  }, [verses, search, bookObj, selectedBook, selectedChapter]);
+
+  const renderBookRow = (b: BibleBook) => {
+    const active = b.code === selectedBook;
+    const chUnit = i18n.chapterUnit(language);
+    const vUnit = i18n.verseUnit(language);
+    const vCount = verseCountByBook[b.code] || 0;
+    return (
+      <button
+        key={b.code}
+        type="button"
+        onClick={() => {
+          setSelectedBook(b.code);
+          setSelectedChapter(1);
+          setSearch('');
+          setShowBookModal(false);
+        }}
+        className="w-full rounded-2xl border px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
+        style={{
+          backgroundColor: active ? `${accent}1F` : 'var(--bg)',
+          borderColor: active ? accent : 'var(--border)',
+        }}
+      >
+        <div className="min-w-0">
+          <p className="font-display font-semibold text-sm sm:text-base truncate">
+            {pickLocalized(language, b.nameBt, b.nameId, b.nameEn, b.nameLa)}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            {b.chapterCount} {chUnit} · {vCount} {vUnit}
+          </p>
+        </div>
+        <ChevronRight size={16} className="shrink-0 opacity-60" />
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title={bookTitle}
+        title={`${bookTitle} ${selectedChapter}`}
+        latinSubTitle={latinIdSub}
         onOpenMenu={onOpenMenu}
         accent={accent}
         right={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowBookModal(true)}
-              aria-label="Daftar Kitab Suci"
+              aria-label={i18n.bookListTitle(language)}
               className="p-2.5 rounded-xl border cursor-pointer"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: accent }}
             >
@@ -586,11 +687,79 @@ export const BibleView: React.FC<{
         }
       />
 
-      <LanguagePills language={language} onChange={onLanguageChange} palette={palette} darkTheme={darkTheme} />
+      {/* One-line scrollable chapter strip without scrollbar; unselected = number only, selected expands */}
+      <div
+        ref={chapterStripRef}
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
+      >
+        {Array.from({ length: maxChapters }).map((_, idx) => {
+          const ch = idx + 1;
+          const active = ch === selectedChapter;
+          return (
+            <button
+              key={ch}
+              data-ch={ch}
+              type="button"
+              onClick={() => setSelectedChapter(ch)}
+              className="shrink-0 h-9 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer whitespace-nowrap"
+              style={{
+                paddingInline: active ? '14px' : '11px',
+                backgroundColor: active ? accent : 'var(--surface)',
+                color: active ? onAccent : 'var(--text-muted)',
+                border: `1px solid ${active ? accent : 'var(--border)'}`,
+              }}
+            >
+              {active ? i18n.chapterLabel(language, ch) : ch}
+            </button>
+          );
+        })}
+      </div>
 
-      <div className="space-y-3">
+      {/* Parallel language selector only (main language is set in Beranda) */}
+      {parallel && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold mr-1" style={{ color: 'var(--text-muted)' }}>
+            Paralel:
+          </span>
+          {LANGUAGE_OPTIONS.filter((opt) => opt.code !== language).map((opt) => {
+            const active = parallelLang === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => setParallelLang(opt.code)}
+                className="px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer"
+                style={{
+                  backgroundColor: active ? accent : 'transparent',
+                  borderColor: active ? accent : 'var(--border)',
+                  color: active ? onAccent : 'var(--text-muted)',
+                }}
+              >
+                {opt.short} · {opt.label.split(' ')[0]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Swipeable reading container */}
+      <div
+        className="space-y-3"
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+          const dx = endX - touchStartX.current;
+          if (dx < -70) shiftChapter(1);
+          else if (dx > 70) shiftChapter(-1);
+          touchStartX.current = null;
+        }}
+      >
         {displayedVerses.map((v) => {
           const text = pickLocalized(language, v.textBt, v.textId, v.textEn, v.textLa);
+          const parallelText = pickLocalized(parallelLang, v.textBt, v.textId, v.textEn, v.textLa);
           const citation = `${v.bookCode} ${v.chapter}:${v.verse}`;
           const saved = favoriteIds.has(`VERSE_${v.id}`);
           return (
@@ -607,7 +776,7 @@ export const BibleView: React.FC<{
               <div className="flex items-start justify-between gap-2">
                 <p className="font-reading text-[16px] leading-relaxed">
                   <span className="font-ui font-bold text-xs mr-2" style={{ color: accent }}>
-                    {v.chapter}:{v.verse}
+                    {v.verse}
                   </span>
                   {text}
                 </p>
@@ -632,11 +801,11 @@ export const BibleView: React.FC<{
                   </button>
                 </div>
               </div>
-              {parallel && (
-                <div className="pt-2 border-t text-xs space-y-1 opacity-80" style={{ borderColor: 'var(--border)' }}>
-                  <p><strong>BT:</strong> {v.textBt || '—'}</p>
-                  <p><strong>EN:</strong> {v.textEn || '—'}</p>
-                  <p><strong>LA:</strong> {v.textLa || '—'}</p>
+              {parallel && parallelLang !== language && (
+                <div className="pt-2 border-t text-xs opacity-80" style={{ borderColor: 'var(--border)' }}>
+                  <p>
+                    <strong>{parallelLang.toUpperCase()}:</strong> {parallelText || '—'}
+                  </p>
                 </div>
               )}
             </article>
@@ -644,7 +813,7 @@ export const BibleView: React.FC<{
         })}
         {displayedVerses.length === 0 && (
           <div className="rounded-2xl border p-6 text-center text-sm" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-            Belum ada ayat tersimpan untuk kitab ini. Admin dapat mengimpor CSV kitab ini melalui <strong>Admin Studio</strong>.
+            Belum ada ayat tersimpan untuk {bookTitle} {i18n.chapterLabel(language, selectedChapter)}. Geser kiri/kanan untuk pindah pasal atau pilih kitab lain.
           </div>
         )}
       </div>
@@ -660,10 +829,9 @@ export const BibleView: React.FC<{
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
-              <div>
-                <h3 className="font-display font-bold text-xl">Daftar Kitab Suci</h3>
-                <p className="text-xs" style={{ color: accent }}>Kanon Katolik 73 Kitab</p>
-              </div>
+              <h3 className="font-display font-bold text-xl" style={{ color: accent }}>
+                {i18n.bookListTitle(language)}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowBookModal(false)}
@@ -674,21 +842,21 @@ export const BibleView: React.FC<{
                 <X size={18} />
               </button>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="p-3.5 space-y-2.5">
               <div
-                className="flex items-center gap-2 rounded-2xl border px-3"
+                className="flex items-center gap-2 rounded-xl border px-3 h-9"
                 style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
               >
-                <Search size={16} style={{ color: 'var(--text-muted)' }} />
+                <Search size={14} style={{ color: 'var(--text-muted)' }} />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari kitab atau ayat..."
-                  className="w-full py-2.5 text-sm bg-transparent outline-none"
+                  className="w-full py-1 text-xs bg-transparent outline-none"
                 />
                 {search && (
                   <button type="button" onClick={() => setSearch('')} aria-label="Hapus" className="cursor-pointer">
-                    <X size={15} />
+                    <X size={14} />
                   </button>
                 )}
               </div>
@@ -696,16 +864,16 @@ export const BibleView: React.FC<{
                 {(
                   [
                     ['ALL', 'Semua (73)'],
-                    ['OT', 'Perjanjian Lama'],
-                    ['DEUTERO', 'Deutrokanonika'],
-                    ['NT', 'Perjanjian Baru'],
+                    ['OT', i18n.subOldTestament(language)],
+                    ['DEUTERO', i18n.subDeutero(language)],
+                    ['NT', i18n.subNewTestament(language)],
                   ] as const
                 ).map(([code, label]) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => setTestament(code)}
-                    className="px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer"
+                    className="px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer"
                     style={{
                       backgroundColor: testament === code ? accent : 'var(--bg)',
                       borderColor: testament === code ? accent : 'var(--border)',
@@ -718,32 +886,29 @@ export const BibleView: React.FC<{
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-4 pb-5 space-y-2">
-              {filteredBooks.map((b) => {
-                const active = b.code === selectedBook;
-                return (
-                  <button
-                    key={b.code}
-                    type="button"
-                    onClick={() => {
-                      setSelectedBook(b.code);
-                      setSearch('');
-                      setShowBookModal(false);
-                    }}
-                    className="w-full rounded-2xl border px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
-                    style={{
-                      backgroundColor: active ? `${accent}1F` : 'var(--bg)',
-                      borderColor: active ? accent : 'var(--border)',
-                    }}
-                  >
-                    <span className="font-display font-semibold text-sm sm:text-base">
-                      {pickLocalized(language, b.nameBt, b.nameId, b.nameEn, b.nameLa)}
-                    </span>
-                    <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
-                      {b.chapterCount} Pasal
-                    </span>
-                  </button>
-                );
-              })}
+              {testament === 'ALL' && !search.trim() ? (
+                (
+                  [
+                    ['OT', i18n.subOldTestament(language)],
+                    ['DEUTERO', i18n.subDeutero(language)],
+                    ['NT', i18n.subNewTestament(language)],
+                  ] as const
+                ).map(([code, label], gIdx) => {
+                  const group = books.filter((b) => b.testament === code);
+                  if (group.length === 0) return null;
+                  return (
+                    <div key={code} className="space-y-2">
+                      {gIdx > 0 && <hr className="my-3" style={{ borderColor: 'var(--border)' }} />}
+                      <p className="font-display font-bold text-sm px-1" style={{ color: accent }}>
+                        {label}
+                      </p>
+                      {group.map(renderBookRow)}
+                    </div>
+                  );
+                })
+              ) : (
+                filteredBooks.map(renderBookRow)
+              )}
             </div>
           </div>
         </div>
@@ -754,18 +919,20 @@ export const BibleView: React.FC<{
 
 export const SimpleCollectionView: React.FC<{
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  latinSubTitle?: string;
   bannerUrl?: string;
   items: { id: string; badge?: string; title: string; body: string; footer?: string; photoUrl?: string }[];
   palette: LiturgicalPalette;
   darkTheme: boolean;
   onOpenMenu: () => void;
+  right?: React.ReactNode;
   extra?: React.ReactNode;
-}> = ({ title, subtitle, bannerUrl, items, palette, darkTheme, onOpenMenu, extra }) => {
+}> = ({ title, latinSubTitle, bannerUrl, items, palette, darkTheme, onOpenMenu, right, extra }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   return (
     <div className="space-y-4">
-      <PageHeader title={title} subtitle={subtitle} onOpenMenu={onOpenMenu} accent={accent} />
+      <PageHeader title={title} latinSubTitle={latinSubTitle} onOpenMenu={onOpenMenu} accent={accent} right={right} />
       {extra}
       {bannerUrl && (
         <img
@@ -963,8 +1130,7 @@ export const KalenderView: React.FC<{
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Kalender Liturgi"
-        subtitle={`Tahun ${selectedDay.sundayCycle} • Siklus ${selectedDay.weekdayCycle}`}
+        title={i18n.navCalendar(language)}
         onOpenMenu={onOpenMenu}
         accent={accent}
         right={
@@ -1093,8 +1259,30 @@ export const KalenderView: React.FC<{
         })}
       </div>
 
-      {/* Dynamic Hero Liturgical Card — explanation & Arti Warna moved here; no repetitive eyebrow */}
-      <div className="rounded-[26px] overflow-hidden" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>
+      {/* Dynamic Hero Liturgical Card with smooth transition & swipe left/right to change day */}
+      <div
+        key={selectedDay.dateKey}
+        onTouchStart={(e) => {
+          (e.currentTarget as HTMLDivElement).dataset.tx = String(e.touches[0]?.clientX ?? 0);
+        }}
+        onTouchEnd={(e) => {
+          const startX = Number((e.currentTarget as HTMLDivElement).dataset.tx || 0);
+          const endX = e.changedTouches[0]?.clientX ?? startX;
+          const dx = endX - startX;
+          if (Math.abs(dx) > 65) {
+            const d = new Date(selectedDay.year, selectedDay.month - 1, selectedDay.day);
+            d.setDate(d.getDate() + (dx < 0 ? 1 : -1));
+            const ny = d.getFullYear();
+            const nm = d.getMonth() + 1;
+            const nd = d.getDate();
+            setYm({ year: ny, month: nm });
+            onSelectDate(ny, nm, nd);
+            window.setTimeout(() => centerDay(nd, 'smooth'), 80);
+          }
+        }}
+        className="rounded-[26px] overflow-hidden transition-colors duration-300"
+        style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}
+      >
         <div className="p-6 space-y-3">
           {dayCustomPhoto && (
             <img
@@ -1104,7 +1292,12 @@ export const KalenderView: React.FC<{
             />
           )}
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">{feastTitle}</h2>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold mb-1" style={{ color: palette.heroInkMuted }}>
+                Tahun {selectedDay.sundayCycle} · Siklus {selectedDay.weekdayCycle}
+              </p>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">{feastTitle}</h2>
+            </div>
             <span
               className="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold"
               style={{ backgroundColor: `${palette.heroInk}1C`, color: palette.heroInk }}
@@ -1259,7 +1452,7 @@ export const PengaturanView: React.FC<{
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Pengaturan" subtitle="Sinkronisasi, Tema & Akun" onOpenMenu={onOpenMenu} accent={accent} />
+      <PageHeader title="Pengaturan" onOpenMenu={onOpenMenu} accent={accent} />
 
       {isAdmin && (
         <div className="rounded-3xl p-5 space-y-3" style={{ backgroundColor: palette.heroFill, color: palette.heroInk }}>

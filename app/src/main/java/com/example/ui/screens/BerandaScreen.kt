@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.example.audio.TtsPlaybackState
 import com.example.data.AppLanguage
 import com.example.data.LiturgicalDayInfo
@@ -41,14 +43,13 @@ import com.example.data.local.BibleVerseEntity
 import com.example.data.local.DailyReadingEntity
 import com.example.data.local.SaintEntity
 import com.example.ui.AppRoute
-import com.example.ui.components.LanguagePillBar
+import com.example.ui.AppStrings
+import com.example.ui.components.LanguageDropdownButton
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LiterataFontFamily
 import com.example.ui.theme.LocalSanctuaryColors
 import com.example.ui.theme.LoraFontFamily
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 private data class ReadingPopupData(val label: String, val reference: String, val body: String)
 
@@ -61,12 +62,16 @@ fun BerandaScreen(
     dailyVerse: BibleVerseEntity?,
     announcements: List<AnnouncementEntity>,
     language: AppLanguage,
+    latinIncludeIndonesian: Boolean,
+    profileName: String,
+    profilePhotoUrl: String,
     favoriteIds: Set<String>,
     ttsState: TtsPlaybackState,
     mediaByKey: Map<String, String> = emptyMap(),
     cellsByKey: Map<String, String> = emptyMap(),
     nestedScrollConnection: NestedScrollConnection,
     onLanguageChange: (AppLanguage) -> Unit,
+    onToggleLatinIncludeIndonesian: (Boolean) -> Unit,
     onOpenDrawer: () -> Unit,
     onNavigate: (AppRoute) -> Unit,
     onListenReadings: () -> Unit,
@@ -77,9 +82,8 @@ fun BerandaScreen(
 ) {
     val context = LocalContext.current
     val extra = LocalSanctuaryColors.current
-    val user = Firebase.auth.currentUser
-    val displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: "Sahabat Beriman"
-    val photoUrl = user?.photoUrl?.toString()
+    val displayName = profileName.ifBlank { "Sahabat Beriman" }
+    val showIdSub = language == AppLanguage.LATIN && latinIncludeIndonesian
     val initials = displayName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 
     var activeReadingPopup by remember { mutableStateOf<ReadingPopupData?>(null) }
@@ -90,12 +94,7 @@ fun BerandaScreen(
         AppLanguage.LATIN -> extra.liturgical.labelLa
         else -> extra.liturgical.labelId
     }
-    val greeting = when (language) {
-        AppLanguage.BATAK_TOBA -> "Horas & Dame,"
-        AppLanguage.ENGLISH -> "Grace and Peace,"
-        AppLanguage.LATIN -> "Pax Domini,"
-        else -> "Berkah Dalem,"
-    }
+    val greeting = AppStrings.greeting(language)
     val baseFeastTitle = if (reading != null) {
         pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
     } else {
@@ -106,20 +105,37 @@ fun BerandaScreen(
     val customDayPhoto = mediaByKey["day:${liturgicalDay.dateKey}"].orEmpty()
     val bannerPhoto = mediaByKey["home:hero"].orEmpty()
 
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(nestedScrollConnection)
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        dragAccum += dragAmount
+                    },
+                    onDragEnd = {
+                        if (dragAccum < -110f) {
+                            onOpenDrawer()
+                        }
+                        dragAccum = 0f
+                    }
+                )
+            }
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Top Greeting Header matching reference mockup
+        // 1. Top Header: [Menu] [Profile Avatar] [Greeting + Name] ........ [Language Dropdown]
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = 640.dp)
+                    .heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -129,7 +145,7 @@ fun BerandaScreen(
                 ) {
                     IconButton(
                         onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("beranda_menu_button")
+                        modifier = Modifier.offset(x = (-12).dp).testTag("beranda_menu_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Menu,
@@ -137,55 +153,63 @@ fun BerandaScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    // Circular avatar next to menu, before greeting — opens Profile screen
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .offset(x = (-8).dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, extra.activeAccent, CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onNavigate(AppRoute.Profile) }
+                            .testTag("beranda_avatar_menu")
+                    ) {
+                        if (profilePhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = profilePhotoUrl,
+                                contentDescription = "Buka profil",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = initials.ifBlank { "BK" },
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = extra.activeAccent
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f).offset(x = (-2).dp)) {
                         Text(
                             text = greeting,
                             fontFamily = InterFontFamily,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = displayName,
                             fontFamily = LoraFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            lineHeight = 27.sp,
-                            maxLines = 2,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                // Circular avatar ringed in daily liturgical color — opens profile/settings
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, extra.activeAccent, CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onNavigate(AppRoute.Pengaturan) }
-                        .testTag("beranda_avatar_menu")
-                ) {
-                    if (!photoUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = photoUrl,
-                            contentDescription = "Buka profil dan pengaturan",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text(
-                            text = initials.ifBlank { "BK" },
-                            fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
+                            lineHeight = 21.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = extra.activeAccent
                         )
                     }
                 }
+                Spacer(Modifier.width(6.dp))
+                LanguageDropdownButton(
+                    selectedLanguage = language,
+                    latinIncludeIndonesian = latinIncludeIndonesian,
+                    onSelectLanguage = onLanguageChange,
+                    onToggleLatinIncludeIndonesian = onToggleLatinIncludeIndonesian
+                )
             }
         }
 
@@ -227,7 +251,7 @@ fun BerandaScreen(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Tahun ${liturgicalDay.sundayCycle} • Siklus ${liturgicalDay.weekdayCycle}",
+                                text = "Tahun ${liturgicalDay.sundayCycle} · Siklus ${liturgicalDay.weekdayCycle}",
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 11.sp,
@@ -368,13 +392,23 @@ fun BerandaScreen(
                     .testTag("bacaan_hari_ini_card")
             ) {
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
-                    Text(
-                        text = "Bacaan Hari Ini",
-                        fontFamily = LoraFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 23.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = AppStrings.readingsToday(language),
+                            fontFamily = LoraFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (showIdSub) {
+                            Text(
+                                text = "Bacaan Hari Ini",
+                                fontFamily = InterFontFamily,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = extra.border, thickness = 1.dp)
 
@@ -508,13 +542,23 @@ fun BerandaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "Ayat Hari Ini",
-                                fontFamily = LoraFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Column {
+                                Text(
+                                    text = AppStrings.verseToday(language),
+                                    fontFamily = LoraFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (showIdSub) {
+                                    Text(
+                                        text = "Ayat Hari Ini",
+                                        fontFamily = InterFontFamily,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             Row {
                                 IconButton(
                                     onClick = { onToggleFavorite("VERSE", dailyVerse.id, citation, verseText) },
@@ -538,9 +582,7 @@ fun BerandaScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        LanguagePillBar(selected = language, onSelect = onLanguageChange)
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = "“$verseText”",
                             fontFamily = LiterataFontFamily,

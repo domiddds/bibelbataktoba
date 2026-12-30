@@ -29,7 +29,11 @@ data class UserPrefs(
     val lastChapter: Int = 1,
     val lastSyncLabel: String = "Menggunakan data awal luring",
     val masterSheetUrl: String = SheetCellEngine.DEFAULT_MASTER_SHEET_URL,
-    val adminPreviewPassHash: String = ""
+    val adminPreviewPassHash: String = "",
+    val latinIncludeIndonesian: Boolean = true,
+    val profileDisplayNameOverride: String = "",
+    val profilePhotoUriOverride: String = "",
+    val profileEmailOverride: String = ""
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -51,6 +55,10 @@ class PreferencesRepository(private val context: Context) {
         val LAST_SYNC = stringPreferencesKey("last_sync")
         val MASTER_SHEET_URL = stringPreferencesKey("master_sheet_url")
         val ADMIN_PREVIEW_PASS_HASH = stringPreferencesKey("admin_preview_pass_hash")
+        val LATIN_INCLUDE_ID = booleanPreferencesKey("latin_include_id")
+        val PROFILE_NAME_OVERRIDE = stringPreferencesKey("profile_name_override")
+        val PROFILE_PHOTO_OVERRIDE = stringPreferencesKey("profile_photo_override")
+        val PROFILE_EMAIL_OVERRIDE = stringPreferencesKey("profile_email_override")
     }
 
     val prefs: Flow<UserPrefs> = context.appDataStore.data.map { p ->
@@ -71,7 +79,11 @@ class PreferencesRepository(private val context: Context) {
             lastChapter = p[Keys.LAST_CHAPTER] ?: 1,
             lastSyncLabel = p[Keys.LAST_SYNC] ?: "Menggunakan data awal luring",
             masterSheetUrl = p[Keys.MASTER_SHEET_URL] ?: SheetCellEngine.DEFAULT_MASTER_SHEET_URL,
-            adminPreviewPassHash = p[Keys.ADMIN_PREVIEW_PASS_HASH] ?: ""
+            adminPreviewPassHash = p[Keys.ADMIN_PREVIEW_PASS_HASH] ?: "",
+            latinIncludeIndonesian = p[Keys.LATIN_INCLUDE_ID] ?: true,
+            profileDisplayNameOverride = p[Keys.PROFILE_NAME_OVERRIDE] ?: "",
+            profilePhotoUriOverride = p[Keys.PROFILE_PHOTO_OVERRIDE] ?: "",
+            profileEmailOverride = p[Keys.PROFILE_EMAIL_OVERRIDE] ?: ""
         )
     }
 
@@ -137,5 +149,25 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAdminPreviewPassHash(saltedHash: String) {
         context.appDataStore.edit { it[Keys.ADMIN_PREVIEW_PASS_HASH] = saltedHash }
+    }
+
+    suspend fun setLatinIncludeIndonesian(enabled: Boolean) {
+        context.appDataStore.edit { it[Keys.LATIN_INCLUDE_ID] = enabled }
+    }
+
+    suspend fun setProfileOverrides(name: String, photoUri: String, email: String) {
+        context.appDataStore.edit {
+            it[Keys.PROFILE_NAME_OVERRIDE] = name.trim()
+            it[Keys.PROFILE_PHOTO_OVERRIDE] = photoUri.trim()
+            it[Keys.PROFILE_EMAIL_OVERRIDE] = email.trim()
+        }
+    }
+
+    suspend fun clearProfileOverrides() {
+        context.appDataStore.edit {
+            it.remove(Keys.PROFILE_NAME_OVERRIDE)
+            it.remove(Keys.PROFILE_PHOTO_OVERRIDE)
+            it.remove(Keys.PROFILE_EMAIL_OVERRIDE)
+        }
     }
 }

@@ -37,6 +37,7 @@ sealed interface AppRoute {
     data object PersembahanKasih : AppRoute
 
     // Quick access sheets/screens
+    data object Profile : AppRoute
     data object FavoritSaya : AppRoute
     data object AdminStudio : AppRoute
 }

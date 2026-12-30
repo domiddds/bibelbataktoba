@@ -1,12 +1,21 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -43,7 +52,9 @@ import com.example.data.LiturgicalCalendarEngine
 import com.example.data.LiturgicalDayInfo
 import com.example.data.pickLocalized
 import com.example.data.local.DailyReadingEntity
+import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
+import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LiterataFontFamily
@@ -120,7 +131,7 @@ fun KalenderLiturgiScreen(
     val stripState = rememberLazyListState(initialFirstVisibleItemIndex = initialIdx)
     val snapBehavior = rememberSnapFlingBehavior(lazyListState = stripState)
 
-    // Detect centered date dynamically as user drags/scrolls left and right
+    // Seamless center-snap detection: only commit selected date when scroll settles, avoiding glitches
     val centeredIndex by remember {
         derivedStateOf {
             val layoutInfo = stripState.layoutInfo
@@ -133,32 +144,58 @@ fun KalenderLiturgiScreen(
         }
     }
 
-    // Track programmatic scroll so we don't fight user drag
     var isProgrammaticScroll by remember { mutableStateOf(false) }
 
-    LaunchedEffect(centeredIndex, dateStrip, stripState.isScrollInProgress) {
-        if (stripState.isScrollInProgress || !isProgrammaticScroll) {
-            val info = dateStrip.getOrNull(centeredIndex)
-            if (info != null && info.dateKey != selectedDay.dateKey) {
-                viewModel.selectCalendarDate(info.year, info.month, info.day)
+    LaunchedEffect(stripState, dateStrip) {
+        snapshotFlow { stripState.isScrollInProgress }
+            .collect { scrolling ->
+                if (!scrolling && !isProgrammaticScroll) {
+                    val info = dateStrip.getOrNull(centeredIndex)
+                    if (info != null && info.dateKey != selectedDay.dateKey) {
+                        viewModel.selectCalendarDate(info.year, info.month, info.day)
+                    }
+                }
             }
-        }
     }
 
     fun scrollToCenter(index: Int) {
         if (index !in dateStrip.indices) return
         scope.launch {
             isProgrammaticScroll = true
-            stripState.animateScrollToItem(index)
-            isProgrammaticScroll = false
+            try {
+                stripState.animateScrollToItem(index)
+            } finally {
+                isProgrammaticScroll = false
+            }
+        }
+    }
+
+    fun shiftDay(delta: Int) {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedDay.year)
+            set(Calendar.MONTH, selectedDay.month - 1)
+            set(Calendar.DAY_OF_MONTH, selectedDay.day)
+            add(Calendar.DAY_OF_MONTH, delta)
+        }
+        val ny = cal.get(Calendar.YEAR)
+        val nm = cal.get(Calendar.MONTH) + 1
+        val nd = cal.get(Calendar.DAY_OF_MONTH)
+        val monthChanged = ny != viewYear || nm != viewMonth
+        viewModel.selectCalendarDate(ny, nm, nd)
+        if (monthChanged) {
+            viewYear = ny
+            viewMonth = nm
+        } else {
+            scrollToCenter((nd - 1).coerceIn(0, (daysInMonth - 1).coerceAtLeast(0)))
         }
     }
 
     LaunchedEffect(viewYear, viewMonth) {
-        val idx = dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }
-        if (idx >= 0) {
-            isProgrammaticScroll = true
+        val idx = dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }.coerceAtLeast(0)
+        isProgrammaticScroll = true
+        try {
             stripState.scrollToItem(idx)
+        } finally {
             isProgrammaticScroll = false
         }
     }
@@ -252,48 +289,15 @@ fun KalenderLiturgiScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(nestedScrollConnection)
-            .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(bottom = 124.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Top Header: Menu on left + "Kalender Liturgi" + share on right
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 8.dp, top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("kalender_menu_button")
-                    ) {
-                        Icon(
-                            Icons.Rounded.Menu,
-                            contentDescription = "Buka menu",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "Kalender Liturgi",
-                        fontFamily = LoraFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 23.sp,
-                        lineHeight = 28.sp,
-                        maxLines = 2,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+    var daySwipeAccum by remember { mutableFloatStateOf(0f) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SubScreenHeader(
+            title = AppStrings.navCalendar(prefs.language),
+            latinSubTitle = if (showIdSub) "Kalender Liturgi" else null,
+            onMenuClick = onOpenDrawer,
+            actions = {
                 IconButton(
                     onClick = {
                         val summary = buildString {
@@ -309,7 +313,15 @@ fun KalenderLiturgiScreen(
                     Icon(Icons.Rounded.Share, contentDescription = "Bagikan kalender liturgi", tint = MaterialTheme.colorScheme.onBackground)
                 }
             }
-        }
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConnection),
+            contentPadding = PaddingValues(bottom = 124.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
 
         // Month picker + "Hari ini" pill
         item {
@@ -404,191 +416,228 @@ fun KalenderLiturgiScreen(
             }
         }
 
-        // Dynamic Hero Liturgical Card (no repetitive "• KALENDER LITURGI" label; full explanation + color meaning moved here)
+        // Dynamic Hero Liturgical Card with seamless swipe left/right + AnimatedContent crossfade
         item {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = selPal.heroFill,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .testTag("kalender_hero_card")
-            ) {
-                Column {
-                    Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Tahun ${selectedDay.sundayCycle} • Siklus ${selectedDay.weekdayCycle}",
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = selPal.heroInkMuted
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = selPal.heroInk.copy(alpha = 0.12f)
+            AnimatedContent(
+                targetState = selectedDay,
+                transitionSpec = {
+                    val forward = targetState.dateKey >= initialState.dateKey
+                    (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { if (forward) it / 6 else -it / 6 })
+                        .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { if (forward) -it / 6 else it / 6 })
+                },
+                label = "kalenderHeroTransition",
+                modifier = Modifier.pointerInput(selectedDay.dateKey) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { daySwipeAccum = 0f },
+                        onHorizontalDrag = { _, dragAmount -> daySwipeAccum += dragAmount },
+                        onDragEnd = {
+                            if (daySwipeAccum < -80f) shiftDay(1)
+                            else if (daySwipeAccum > 80f) shiftDay(-1)
+                            daySwipeAccum = 0f
+                        }
+                    )
+                }
+            ) { animDay ->
+                val animReading = allReadings.firstOrNull { it.dateKey == animDay.dateKey }
+                val animSaint = saints.firstOrNull { it.month == animDay.month && it.day == animDay.day }
+                val animPal = liturgicalPaletteFor(animReading?.color ?: animDay.colorCode)
+                val animFeastTitle = if (animReading != null) {
+                    pickLocalized(prefs.language, animReading.titleBt, animReading.titleId, animReading.titleEn, animReading.titleLa)
+                } else {
+                    animDay.defaultTitleId
+                }
+                val animColorLabel = when (prefs.language) {
+                    AppLanguage.BATAK_TOBA -> animPal.labelBt
+                    AppLanguage.ENGLISH -> animPal.labelEn
+                    AppLanguage.LATIN -> animPal.labelLa
+                    else -> animPal.labelId
+                }
+                val animCustomDayPhoto = mediaByKey["day:${animDay.dateKey}"].orEmpty()
+                val animExplanationText = cellsByKey["liturgy.explanation"]?.takeIf { it.isNotBlank() }
+                    ?: animReading?.explanation?.takeIf { it.isNotBlank() }
+                    ?: animDay.explanation
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = animPal.heroFill,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .testTag("kalender_hero_card")
+                ) {
+                    Column {
+                        Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                Text(
+                                    text = "Tahun ${animDay.sundayCycle} · Siklus ${animDay.weekdayCycle}",
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = animPal.heroInkMuted
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = animPal.heroInk.copy(alpha = 0.12f)
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.Palette,
-                                        contentDescription = null,
-                                        tint = selPal.heroAccentDot,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = "${selectedDay.rank} • Warna $colorLabel",
-                                        fontFamily = InterFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        color = selPal.heroInk
-                                    )
-                                }
-                            }
-                        }
-
-                        // Skip image space completely if Admin hasn't added a photo for this day
-                        if (customDayPhoto.isNotBlank()) {
-                            Spacer(Modifier.height(14.dp))
-                            AsyncImage(
-                                model = customDayPhoto,
-                                contentDescription = feastTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(170.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                            )
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = feastTitle,
-                            fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            lineHeight = 32.sp,
-                            color = selPal.heroInk
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = selectedDay.formattedDateId,
-                            fontFamily = InterFontFamily,
-                            fontSize = 14.sp,
-                            color = selPal.heroInk.copy(alpha = 0.9f)
-                        )
-
-                        Spacer(Modifier.height(14.dp))
-                        HorizontalDivider(color = selPal.heroInk.copy(alpha = 0.18f))
-                        Spacer(Modifier.height(12.dp))
-
-                        // Moved from Beranda into Kalender Liturgi box
-                        Text(
-                            text = explanationText,
-                            fontFamily = LiterataFontFamily,
-                            fontSize = 14.5.sp,
-                            lineHeight = 22.sp,
-                            color = selPal.heroInk
-                        )
-
-                        if (daySaint != null) {
-                            Spacer(Modifier.height(12.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = selPal.heroInk.copy(alpha = 0.08f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = "Peringatan: ${pickLocalized(prefs.language, daySaint.nameBt, daySaint.nameId, daySaint.nameEn, daySaint.nameLa)}",
-                                        fontFamily = LoraFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.5.sp,
-                                        color = selPal.heroInk
-                                    )
-                                    val bio = pickLocalized(prefs.language, daySaint.bioBt, daySaint.bioId, daySaint.bioEn, daySaint.bioLa)
-                                    if (bio.isNotBlank()) {
-                                        Spacer(Modifier.height(2.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Palette,
+                                            contentDescription = null,
+                                            tint = animPal.heroAccentDot,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
                                         Text(
-                                            text = bio,
+                                            text = "${animDay.rank} • Warna $animColorLabel",
                                             fontFamily = InterFontFamily,
-                                            fontSize = 12.sp,
-                                            lineHeight = 17.sp,
-                                            color = selPal.heroInkMuted,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            color = animPal.heroInk
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    HorizontalDivider(color = selPal.heroInk.copy(alpha = 0.22f))
+                            if (animCustomDayPhoto.isNotBlank()) {
+                                Spacer(Modifier.height(14.dp))
+                                AsyncImage(
+                                    model = animCustomDayPhoto,
+                                    contentDescription = animFeastTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(170.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                )
+                            }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable { activeReading = readingItems.firstOrNull() }
-                                .testTag("kalender_mulai_baca"),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = selPal.heroInk, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Mulai baca", fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = selPal.heroInk)
-                        }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = animFeastTitle,
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 26.sp,
+                                lineHeight = 32.sp,
+                                color = animPal.heroInk
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = animDay.formattedDateId,
+                                fontFamily = InterFontFamily,
+                                fontSize = 14.sp,
+                                color = animPal.heroInk.copy(alpha = 0.9f)
+                            )
 
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(28.dp)
-                                .background(selPal.heroInk.copy(alpha = 0.22f))
-                        )
+                            Spacer(Modifier.height(14.dp))
+                            HorizontalDivider(color = animPal.heroInk.copy(alpha = 0.18f))
+                            Spacer(Modifier.height(12.dp))
 
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable {
-                                    if (dayReading != null) {
-                                        viewModel.playDailyReading(dayReading)
-                                    } else {
-                                        viewModel.showMessage("Bacaan audio belum tersedia untuk tanggal ini.")
+                            Text(
+                                text = animExplanationText,
+                                fontFamily = LiterataFontFamily,
+                                fontSize = 14.5.sp,
+                                lineHeight = 22.sp,
+                                color = animPal.heroInk
+                            )
+
+                            if (animSaint != null) {
+                                Spacer(Modifier.height(12.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = animPal.heroInk.copy(alpha = 0.08f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = "Peringatan: ${pickLocalized(prefs.language, animSaint.nameBt, animSaint.nameId, animSaint.nameEn, animSaint.nameLa)}",
+                                            fontFamily = LoraFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp,
+                                            color = animPal.heroInk
+                                        )
+                                        val bio = pickLocalized(prefs.language, animSaint.bioBt, animSaint.bioId, animSaint.bioEn, animSaint.bioLa)
+                                        if (bio.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = bio,
+                                                fontFamily = InterFontFamily,
+                                                fontSize = 12.sp,
+                                                lineHeight = 17.sp,
+                                                color = animPal.heroInkMuted,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
-                                .testTag("kalender_dengarkan"),
-                            horizontalArrangement = Arrangement.Center,
+                            }
+                        }
+
+                        HorizontalDivider(color = animPal.heroInk.copy(alpha = 0.22f))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                if (ttsState.isPlaying) Icons.Rounded.Stop else Icons.Rounded.Headphones,
-                                contentDescription = null,
-                                tint = selPal.heroInk,
-                                modifier = Modifier.size(19.dp)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable { activeReading = readingItems.firstOrNull() }
+                                    .testTag("kalender_mulai_baca"),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = animPal.heroInk, modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Mulai baca", fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = animPal.heroInk)
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(28.dp)
+                                    .background(animPal.heroInk.copy(alpha = 0.22f))
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (ttsState.isPlaying) "Hentikan" else "Dengarkan",
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = selPal.heroInk
-                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable {
+                                        if (animReading != null) {
+                                            viewModel.playDailyReading(animReading)
+                                        } else {
+                                            viewModel.showMessage("Bacaan audio belum tersedia untuk tanggal ini.")
+                                        }
+                                    }
+                                    .testTag("kalender_dengarkan"),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (ttsState.isPlaying) Icons.Rounded.Stop else Icons.Rounded.Headphones,
+                                    contentDescription = null,
+                                    tint = animPal.heroInk,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (ttsState.isPlaying) "Hentikan" else "Dengarkan",
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = animPal.heroInk
+                                )
+                            }
                         }
                     }
                 }
@@ -706,6 +755,7 @@ fun KalenderLiturgiScreen(
                 }
             }
         }
+    }
     }
 
     // Month Picker Dialog

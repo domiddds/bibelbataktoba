@@ -212,10 +212,11 @@ export type AppRoute =
   | { kind: 'arti-warna' }
   | { kind: 'doa'; filter: 'KUMPULAN_DOA' | 'ROSARY' | 'NOVENA'; title: string }
   | { kind: 'ibadat'; guideType: 'EUKARISTI' | 'LITURGI_SABDA' | 'TEKS_MISA'; title: string }
-  | { kind: 'magisterium'; munus?: 'DOCENDI' | 'REGENDI' | 'SANCTIFICANDI' }
+  | { kind: 'magisterium'; munus?: 'DOCENDI' | 'REGENDI' | 'SANCTIFICANDI'; category?: string }
   | { kind: 'lagu'; book?: 'PUJI_SYUKUR' | 'MADAH_BAKTI' | 'BETK' }
   | { kind: 'pengumuman' }
   | { kind: 'pengaturan' }
+  | { kind: 'profile' }
   | { kind: 'favorit' }
   | { kind: 'pengembang' }
   | { kind: 'persembahan' }

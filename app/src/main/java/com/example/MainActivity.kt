@@ -206,6 +206,18 @@ private fun AuthenticatedAppShell(
         footerVisible = true
     }
 
+    val activeProfileName = prefs.profileDisplayNameOverride.ifBlank {
+        Firebase.auth.currentUser?.displayName.orEmpty()
+    }.ifBlank { "Sahabat Beriman" }
+    val activeProfileEmail = prefs.profileEmailOverride.ifBlank {
+        Firebase.auth.currentUser?.email.orEmpty()
+    }
+    val activeProfilePhoto = prefs.profilePhotoUriOverride.ifBlank {
+        Firebase.auth.currentUser?.photoUrl?.toString().orEmpty()
+    }
+
+    val showFooter = footerVisible && currentRoute !is AppRoute.Pengaturan
+
     BibelKatolikTheme(darkTheme = prefs.darkTheme, liturgicalPalette = liturgicalPalette) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -213,8 +225,15 @@ private fun AuthenticatedAppShell(
                 SanctuaryDrawerSheet(
                     currentRoute = currentRoute,
                     liturgicalDay = todayInfo,
+                    language = prefs.language,
+                    latinIncludeIndonesian = prefs.latinIncludeIndonesian,
+                    darkTheme = prefs.darkTheme,
+                    profileName = activeProfileName,
+                    profileEmail = activeProfileEmail,
+                    profilePhotoUrl = activeProfilePhoto,
                     isAdmin = viewModel.isActualAdmin,
                     previewAsReader = prefs.previewAsReader,
+                    onToggleDarkTheme = viewModel::setDarkTheme,
                     onNavigate = ::navigateTo
                 )
             }
@@ -225,7 +244,7 @@ private fun AuthenticatedAppShell(
                     snackbarHost = {
                         SnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = Modifier.padding(bottom = if (footerVisible) 88.dp else 16.dp)
+                            modifier = Modifier.padding(bottom = if (showFooter) 88.dp else 16.dp)
                         )
                     },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -239,12 +258,16 @@ private fun AuthenticatedAppShell(
                                 dailyVerse = dailyVerse,
                                 announcements = announcements,
                                 language = prefs.language,
+                                latinIncludeIndonesian = prefs.latinIncludeIndonesian,
+                                profileName = activeProfileName,
+                                profilePhotoUrl = activeProfilePhoto,
                                 favoriteIds = favoriteIds,
                                 ttsState = ttsState,
                                 mediaByKey = mediaByKey,
                                 cellsByKey = cellsByKey,
                                 nestedScrollConnection = nestedScrollConnection,
                                 onLanguageChange = viewModel::setLanguage,
+                                onToggleLatinIncludeIndonesian = viewModel::setLatinIncludeIndonesian,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onNavigate = ::navigateTo,
                                 onListenReadings = { viewModel.playDailyReading(todayReading) },
@@ -322,6 +345,7 @@ private fun AuthenticatedAppShell(
 
                             is AppRoute.Magisterium -> MagisteriumScreen(
                                 initialMunus = route.munus,
+                                initialCategory = route.initialCategory,
                                 viewModel = viewModel,
                                 nestedScrollConnection = nestedScrollConnection,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
@@ -380,6 +404,17 @@ private fun AuthenticatedAppShell(
                                 onBack = { navigateTo(AppRoute.Beranda) }
                             )
 
+                            is AppRoute.Profile -> ProfileScreen(
+                                viewModel = viewModel,
+                                nestedScrollConnection = nestedScrollConnection,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onSignOut = {
+                                    signOutGoogle(credentialManager, scope) {
+                                        onSignedOut()
+                                    }
+                                }
+                            )
+
                             is AppRoute.AdminStudio -> AdminStudioScreen(
                                 viewModel = viewModel,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
@@ -389,10 +424,11 @@ private fun AuthenticatedAppShell(
                     }
                 }
 
-                // Floating scroll-aware footer: Beranda | Alkitab | Perayaan Ibadah
+                // Floating scroll-aware footer (hidden on Pengaturan)
                 FloatingSanctuaryFooter(
-                    visible = footerVisible,
+                    visible = showFooter,
                     activeTab = activeFooterTab,
+                    language = prefs.language,
                     onSelectTab = { tab -> navigateTo(tab.route) },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )

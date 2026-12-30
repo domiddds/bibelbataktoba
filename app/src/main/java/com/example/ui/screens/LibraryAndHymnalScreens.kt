@@ -5,9 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -15,20 +15,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.data.AppLanguage
 import com.example.data.local.HymnEntity
 import com.example.data.pickLocalized
+import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
-import com.example.ui.components.LanguagePillBar
+import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -39,6 +45,7 @@ import com.example.ui.theme.LoraFontFamily
 @Composable
 fun MagisteriumScreen(
     initialMunus: String,
+    initialCategory: String? = null,
     viewModel: MainViewModel,
     nestedScrollConnection: NestedScrollConnection,
     onOpenDrawer: () -> Unit,
@@ -49,12 +56,32 @@ fun MagisteriumScreen(
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val allDocs by viewModel.magisteriumDocs.collectAsStateWithLifecycle()
     val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
-    var selectedMunus by remember(initialMunus) { mutableStateOf(initialMunus) }
+
+    val defaultCat = initialCategory ?: when (initialMunus) {
+        "REGENDI" -> "COCL_KHK"
+        "SANCTIFICANDI" -> "DOKUMEN_LITURGI"
+        else -> "KATEKISMUS"
+    }
+    var selectedCategory by remember(initialMunus, initialCategory) { mutableStateOf(defaultCat) }
+    var showTocDialog by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
 
-    val filtered = remember(allDocs, selectedMunus, search) {
+    fun matchesCategory(docCategory: String, catKey: String): Boolean {
+        val c = docCategory.uppercase()
+        return when (catKey.uppercase()) {
+            "DOCTRINE" -> c == "DOCTRINE"
+            "DOGMA" -> c == "DOGMA"
+            "KATEKISMUS", "CCC", "KOMPENDIUM" -> c in listOf("CCC", "KOMPENDIUM", "KATEKISMUS")
+            "COCL_KHK", "HUKUM_KANONIK" -> c in listOf("COCL_KHK", "HUKUM_KANONIK", "CANON_LAW", "KHK")
+            "LITURGI" -> c == "LITURGI"
+            "DOKUMEN_LITURGI", "LITURGY_NORM" -> c in listOf("LITURGY_NORM", "DOKUMEN_LITURGI")
+            else -> true
+        }
+    }
+
+    val filtered = remember(allDocs, selectedCategory, search) {
         allDocs.filter { doc ->
-            doc.munus == selectedMunus &&
+            matchesCategory(doc.category, selectedCategory) &&
                 (search.isBlank() ||
                     doc.titleId.contains(search, ignoreCase = true) ||
                     doc.numberLabel.contains(search, ignoreCase = true) ||
@@ -63,114 +90,252 @@ fun MagisteriumScreen(
         }
     }
 
-    val munusTabs = listOf(
-        "DOCENDI" to "Munus Docendi",
-        "REGENDI" to "Munus Regendi",
-        "SANCTIFICANDI" to "Munus Sanctificandi"
-    )
-    val subtitle = when (selectedMunus) {
-        "DOCENDI" -> "Doctrine · Katekismus (CCC) · Kompendium"
-        "REGENDI" -> "Kitab Hukum Kanonik (CoCL / KHK) & Pastoral"
-        else -> "Dokumen Liturgi, Sakramen & Peribadatan"
-    }
+    val headerTitle = AppStrings.magisteriumCategoryTitle(selectedCategory, prefs.language)
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
+    val latinIdSub = if (showIdSub) AppStrings.magisteriumCategoryTitleId(selectedCategory) else null
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Magisterium",
-            subtitle = subtitle,
+            title = headerTitle,
+            latinSubTitle = latinIdSub,
             onMenuClick = onOpenDrawer,
-            onBackClick = onBack
+            actions = {
+                IconButton(
+                    onClick = { showTocDialog = true },
+                    modifier = Modifier.testTag("magisterium_toc_button")
+                ) {
+                    Icon(
+                        Icons.Rounded.ViewList,
+                        contentDescription = "Daftar Isi",
+                        tint = extra.activeAccent
+                    )
+                }
+            }
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+        // Compact search bar
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, extra.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .height(40.dp)
         ) {
-            items(munusTabs) { (code, label) ->
-                FilterChip(
-                    selected = selectedMunus == code,
-                    onClick = { selectedMunus = code },
-                    label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) },
-                    modifier = Modifier.testTag("munus_chip_$code")
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (search.isEmpty()) {
+                        Text("Cari nomor CCC, Kanon, atau topik...", fontFamily = InterFontFamily, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    BasicTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(extra.activeAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (search.isNotEmpty()) {
+                    IconButton(onClick = { search = "" }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            LanguagePillBar(selected = prefs.language, onSelect = viewModel::setLanguage)
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Cari nomor CCC, Kanon, atau topik...", fontFamily = InterFontFamily, fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(filtered, key = { it.id }) { doc ->
-                val title = pickLocalized(prefs.language, doc.titleBt, doc.titleId, doc.titleEn, doc.titleLa)
-                val body = pickLocalized(prefs.language, doc.bodyBt, doc.bodyId, doc.bodyEn, doc.bodyLa)
-                val citation = "${doc.docCode} ${doc.numberLabel}"
-                val photoUrl = mediaByKey["mag:${doc.id}"].orEmpty()
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, extra.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        if (photoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = photoUrl,
-                                contentDescription = title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(170.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                            Spacer(Modifier.height(12.dp))
+            if (filtered.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Belum ada dokumen pada bagian $headerTitle. Ketuk ikon daftar isi di kanan atas untuk berpindah bagian.",
+                            fontFamily = InterFontFamily,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                }
+            } else {
+                items(filtered, key = { it.id }) { doc ->
+                    val title = pickLocalized(prefs.language, doc.titleBt, doc.titleId, doc.titleEn, doc.titleLa)
+                    val body = pickLocalized(prefs.language, doc.bodyBt, doc.bodyId, doc.bodyEn, doc.bodyLa)
+                    val citation = "${doc.docCode} ${doc.numberLabel}"
+                    val photoUrl = mediaByKey["mag:${doc.id}"].orEmpty()
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            if (photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = photoUrl,
+                                    contentDescription = title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(170.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(shape = RoundedCornerShape(50), color = extra.activeAccent.copy(alpha = 0.14f)) {
+                                    Text(
+                                        "$citation · ${doc.category}",
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = extra.activeAccent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Row {
+                                    IconButton(onClick = { viewModel.toggleFavorite("MAGISTERIUM", doc.id, citation, body.take(200)) }) {
+                                        Icon(Icons.Rounded.BookmarkBorder, contentDescription = "Simpan", tint = extra.activeAccent)
+                                    }
+                                    IconButton(onClick = { shareText(context, citation, "$citation — $title\n\n$body") }) {
+                                        Icon(Icons.Rounded.Share, contentDescription = "Bagikan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                            if (doc.section.isNotBlank()) {
+                                Text(doc.section, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(body, fontFamily = LiterataFontFamily, fontSize = 15.5.sp, lineHeight = 25.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(shape = RoundedCornerShape(50), color = extra.activeAccent.copy(alpha = 0.14f)) {
+                    }
+                }
+            }
+        }
+    }
+
+    // Daftar Isi Magisterium Popup
+    if (showTocDialog) {
+        val sections = listOf(
+            "Munus Docendi" to listOf("DOCTRINE", "DOGMA", "KATEKISMUS"),
+            "Munus Regendi" to listOf("COCL_KHK"),
+            "Munus Sanctificandi" to listOf("LITURGI", "DOKUMEN_LITURGI")
+        )
+        Dialog(
+            onDismissRequest = { showTocDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extra.border),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .fillMaxHeight(0.75f)
+                    .widthIn(max = 520.dp)
+                    .testTag("magisterium_toc_popup")
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Daftar Isi",
+                            fontFamily = LoraFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 21.sp,
+                            color = extra.activeAccent
+                        )
+                        IconButton(onClick = { showTocDialog = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Tutup Daftar Isi")
+                        }
+                    }
+                    HorizontalDivider(color = extra.border.copy(alpha = 0.7f))
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sections.forEach { (groupName, cats) ->
+                            item(key = "toc_grp_$groupName") {
                                 Text(
-                                    "$citation · ${doc.category}",
+                                    text = groupName,
                                     fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    color = extra.activeAccent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
                                 )
                             }
-                            Row {
-                                IconButton(onClick = { viewModel.toggleFavorite("MAGISTERIUM", doc.id, citation, body.take(200)) }) {
-                                    Icon(Icons.Rounded.BookmarkBorder, contentDescription = "Simpan", tint = extra.activeAccent)
-                                }
-                                IconButton(onClick = { shareText(context, citation, "$citation — $title\n\n$body") }) {
-                                    Icon(Icons.Rounded.Share, contentDescription = "Bagikan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            cats.forEach { catKey ->
+                                val count = allDocs.count { matchesCategory(it.category, catKey) }
+                                val active = selectedCategory.equals(catKey, ignoreCase = true)
+                                item(key = "toc_cat_$catKey") {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (active) extra.activeAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
+                                        border = BorderStroke(1.dp, if (active) extra.activeAccent else extra.border),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedCategory = catKey
+                                                search = ""
+                                                showTocDialog = false
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = AppStrings.magisteriumCategoryTitle(catKey, prefs.language),
+                                                    fontFamily = LoraFontFamily,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 15.5.sp,
+                                                    color = if (active) extra.activeAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "$count dokumen",
+                                                    fontFamily = InterFontFamily,
+                                                    fontSize = 11.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = if (active) extra.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
-                        if (doc.section.isNotBlank()) {
-                            Text(doc.section, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(body, fontFamily = LiterataFontFamily, fontSize = 15.5.sp, lineHeight = 25.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -193,6 +358,7 @@ fun BukuLaguScreen(
     var selectedBook by remember(initialBook) { mutableStateOf(initialBook) }
     var search by remember { mutableStateOf("") }
     var selectedHymn by remember { mutableStateOf<HymnEntity?>(null) }
+    var showBookDropdown by remember { mutableStateOf(false) }
 
     val hymns by remember(selectedBook) {
         viewModel.observeHymns(selectedBook)
@@ -214,47 +380,110 @@ fun BukuLaguScreen(
     }
     val bookPhotoUrl = mediaByKey["book:$selectedBook"].orEmpty()
 
+    val bookOptions = listOf(
+        "PUJI_SYUKUR" to "Puji Syukur",
+        "MADAH_BAKTI" to "Madah Bakti",
+        "BETK" to "BETK (Batak Toba)"
+    )
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = "Buku Lagu",
-            subtitle = if (selectedBook == "BETK") "Buku Ende dohot Tangiang Katolik" else bookTitle,
+            title = bookTitle,
             onMenuClick = onOpenDrawer,
-            onBackClick = onBack
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val books = listOf(
-                "PUJI_SYUKUR" to "Puji Syukur",
-                "MADAH_BAKTI" to "Madah Bakti",
-                "BETK" to "BETK"
-            )
-            items(books) { (code, label) ->
-                FilterChip(
-                    selected = selectedBook == code,
-                    onClick = { selectedBook = code },
-                    leadingIcon = {
+            actions = {
+                Box {
+                    IconButton(
+                        onClick = { showBookDropdown = true },
+                        modifier = Modifier.testTag("hymnal_book_dropdown_button")
+                    ) {
                         Icon(
-                            imageVector = com.example.ui.components.LiturgicalIcons.hymnBookIcon(code),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            Icons.Rounded.ViewList,
+                            contentDescription = "Pilih Buku Lagu",
+                            tint = extra.activeAccent
                         )
-                    },
-                    label = { Text(label, fontFamily = InterFontFamily) },
-                    modifier = Modifier.testTag("hymnal_tab_$code")
-                )
+                    }
+                    DropdownMenu(
+                        expanded = showBookDropdown,
+                        onDismissRequest = { showBookDropdown = false },
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        bookOptions.forEach { (code, label) ->
+                            val isSelected = selectedBook == code
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LiturgicalIcons.hymnBookIcon(code),
+                                        contentDescription = null,
+                                        tint = if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = label,
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                trailingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = extra.activeAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    selectedBook = code
+                                    showBookDropdown = false
+                                },
+                                modifier = Modifier.testTag("hymnal_dropdown_$code")
+                            )
+                        }
+                    }
+                }
+            }
+        )
+
+        // Compact search bar
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, extra.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .height(40.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (search.isEmpty()) {
+                        Text("Cari nomor atau judul lagu...", fontFamily = InterFontFamily, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    BasicTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(extra.activeAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (search.isNotEmpty()) {
+                    IconButton(onClick = { search = "" }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Cari nomor atau judul lagu...", fontFamily = InterFontFamily, fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
@@ -314,7 +543,7 @@ fun BukuLaguScreen(
                             Text(hymn.title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                             Text("${hymn.category} · $bookTitle", fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = extra.activeAccent)
+                        Icon(LiturgicalIcons.hymnBookIcon(selectedBook), contentDescription = null, tint = extra.activeAccent, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -379,11 +608,17 @@ fun PengumumanScreen(
     onBack: () -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val items by viewModel.announcements.collectAsStateWithLifecycle()
     val mediaByKey by viewModel.mediaByKey.collectAsStateWithLifecycle()
+    val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SubScreenHeader("Pengumuman", "Informasi Liturgi & Aplikasi", onMenuClick = onOpenDrawer, onBackClick = onBack)
+        SubScreenHeader(
+            title = AppStrings.headingAnnouncements(prefs.language),
+            latinSubTitle = if (showIdSub) "Pengumuman" else null,
+            onMenuClick = onOpenDrawer
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),

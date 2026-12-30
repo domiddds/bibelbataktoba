@@ -10,6 +10,7 @@ import {
   SEASON_GUIDES,
   type RomanCalendarEntry,
 } from '../lib/calendarium';
+import { i18n } from '../lib/i18n';
 import { LITURGICAL_PALETTES, type LiturgicalPalette } from '../lib/liturgy';
 import { pickLocalized, type AppLanguage, type Saint } from '../lib/types';
 import { PageHeader } from './ReaderViews';
@@ -19,10 +20,11 @@ type Tab = 'warna' | 'siklus' | 'santo';
 export const ArtiWarnaLiturgiView: React.FC<{
   saints: Saint[];
   language: AppLanguage;
+  latinIncludeIndonesian?: boolean;
   palette: LiturgicalPalette;
   darkTheme: boolean;
   onOpenMenu: () => void;
-}> = ({ saints, language, palette, darkTheme, onOpenMenu }) => {
+}> = ({ saints, language, latinIncludeIndonesian = false, palette, darkTheme, onOpenMenu }) => {
   const accent = darkTheme ? palette.accentOnDark : palette.accentOnLight;
   const onAccent = darkTheme ? palette.onAccentOnDark : palette.onAccentOnLight;
   const [tab, setTab] = useState<Tab>('warna');
@@ -64,14 +66,16 @@ export const ArtiWarnaLiturgiView: React.FC<{
   const tabs: { id: Tab; label: string }[] = [
     { id: 'warna', label: 'Warna' },
     { id: 'siklus', label: 'Siklus A–B–C' },
-    { id: 'santo', label: 'Santo/Santa (1 Jan–31 Des)' },
+    { id: 'santo', label: 'Perayaan Orang Kudus' },
   ];
+
+  const showIdSub = language === 'la' && latinIncludeIndonesian;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Warna Liturgi"
-        subtitle="Panduan Warna, Siklus A–B–C / I–II & Daftar Santo/Santa"
+        title={i18n.liturgicalColorsTitle(language)}
+        latinSubTitle={showIdSub ? 'Warna Liturgi' : undefined}
         onOpenMenu={onOpenMenu}
         accent={accent}
       />
@@ -235,19 +239,19 @@ export const ArtiWarnaLiturgiView: React.FC<{
       {tab === 'santo' && (
         <div className="space-y-3">
           <div
-            className="flex items-center gap-2 rounded-2xl border px-3.5"
+            className="flex items-center gap-2 rounded-xl border px-3 h-9"
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
-            <Search size={16} style={{ color: 'var(--text-muted)' }} />
+            <Search size={14} style={{ color: 'var(--text-muted)' }} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari Santo/Santa, tanggal, atau tingkatan..."
-              className="w-full py-2.5 text-sm bg-transparent outline-none"
+              placeholder="Cari orang kudus atau tanggal..."
+              className="w-full py-1 text-xs bg-transparent outline-none"
             />
             {search && (
               <button type="button" onClick={() => setSearch('')} aria-label="Hapus pencarian" className="cursor-pointer">
-                <X size={16} />
+                <X size={14} />
               </button>
             )}
           </div>
