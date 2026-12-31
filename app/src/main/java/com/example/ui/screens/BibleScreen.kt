@@ -32,6 +32,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,6 +50,8 @@ import com.example.data.local.BibleVerseEntity
 import com.example.data.pickLocalized
 import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
+import com.example.ui.components.BibleBookIcons
+import com.example.ui.components.HorizontalScrollWithArrows
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -174,42 +177,48 @@ fun BibleScreen(
             }
         )
 
-        // One-line scrollable chapter strip without scrollbar; unselected = number only, selected expands to "Pasal 1" / "Bindu 1" / "Chapter 1" / "Capitulum 1"
-        LazyRow(
-            state = chapterStripState,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("bible_chapter_strip")
+        // One-line scrollable chapter strip with soft left/right triangular scroll arrows
+        HorizontalScrollWithArrows(
+            listState = chapterStripState,
+            scrollByItems = 5,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items((1..maxChapters).toList(), key = { "ch_$it" }) { ch ->
-                val isSelected = ch == selectedChapter
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                        .clickable {
-                            selectedChapter = ch
-                            viewModel.setLastRead(selectedBookCode, ch)
-                        }
-                        .animateContentSize(animationSpec = tween(180))
-                        .padding(horizontal = if (isSelected) 16.dp else 12.dp)
-                        .testTag("bible_chapter_chip_$ch")
-                ) {
-                    Text(
-                        text = if (isSelected) AppStrings.chapterLabel(prefs.language, ch) else "$ch",
-                        fontFamily = InterFontFamily,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        color = if (isSelected) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            LazyRow(
+                state = chapterStripState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bible_chapter_strip")
+            ) {
+                items((1..maxChapters).toList(), key = { "ch_$it" }) { ch ->
+                    val isSelected = ch == selectedChapter
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                            .clickable {
+                                selectedChapter = ch
+                                viewModel.setLastRead(selectedBookCode, ch)
+                            }
+                            .animateContentSize(animationSpec = tween(180))
+                            .padding(horizontal = if (isSelected) 16.dp else 12.dp)
+                            .testTag("bible_chapter_chip_$ch")
+                    ) {
+                        Text(
+                            text = if (isSelected) AppStrings.chapterLabel(prefs.language, ch) else "$ch",
+                            fontFamily = InterFontFamily,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = if (isSelected) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -476,22 +485,30 @@ fun BibleScreen(
                         }
                     }
 
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val testamentTabsState = rememberLazyListState()
+                    HorizontalScrollWithArrows(
+                        listState = testamentTabsState,
+                        edgeBackgroundColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        val tabs = listOf(
-                            "ALL" to "Semua (73)",
-                            "OT" to AppStrings.subOldTestament(prefs.language),
-                            "DEUTERO" to AppStrings.subDeutero(prefs.language),
-                            "NT" to AppStrings.subNewTestament(prefs.language)
-                        )
-                        items(tabs) { (code, label) ->
-                            FilterChip(
-                                selected = selectedTestament == code,
-                                onClick = { selectedTestament = code },
-                                label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                        LazyRow(
+                            state = testamentTabsState,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val tabs = listOf(
+                                "ALL" to "Semua (73)",
+                                "OT" to AppStrings.subOldTestament(prefs.language),
+                                "DEUTERO" to AppStrings.subDeutero(prefs.language),
+                                "NT" to AppStrings.subNewTestament(prefs.language)
                             )
+                            items(tabs) { (code, label) ->
+                                FilterChip(
+                                    selected = selectedTestament == code,
+                                    onClick = { selectedTestament = code },
+                                    label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                                )
+                            }
                         }
                     }
 
@@ -673,23 +690,28 @@ private fun BookRowCard(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(extra.activeAccent.copy(alpha = 0.14f))
             ) {
-                Text(badge, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = extra.activeAccent)
+                Icon(
+                    painter = painterResource(id = BibleBookIcons.drawableResFor(book.code, book.orderIndex)),
+                    contentDescription = "$name ($badge)",
+                    tint = extra.activeAccent,
+                    modifier = Modifier.size(26.dp)
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontFamily = LoraFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(metaLine, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$badge · $metaLine", fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

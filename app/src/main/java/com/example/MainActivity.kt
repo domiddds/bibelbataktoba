@@ -21,6 +21,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.ReadingTtsController
+import com.example.auth.safeFirebaseAuth
+import com.example.auth.safeFirebaseUser
 import com.example.auth.signOutGoogle
 import com.example.data.ContentRepository
 import com.example.data.LiturgicalCalendarEngine
@@ -34,9 +36,7 @@ import com.example.ui.components.SanctuaryDrawerSheet
 import com.example.ui.screens.*
 import com.example.ui.theme.BibelKatolikTheme
 import com.example.ui.theme.liturgicalPaletteFor
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -52,15 +52,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun BibelKatolikRoot() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var adminPreviewActive by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) adminPreviewActive = false
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) adminPreviewActive = false
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val todayInfo = remember { LiturgicalCalendarEngine.todayInfo() }
@@ -72,7 +77,7 @@ private fun BibelKatolikRoot() {
                 liturgicalDay = todayInfo,
                 onAuthSuccess = {
                     adminPreviewActive = false
-                    currentUser = Firebase.auth.currentUser
+                    currentUser = firebaseAuth?.currentUser
                 },
                 onAdminPreviewSuccess = { adminPreviewActive = true }
             )
@@ -206,14 +211,15 @@ private fun AuthenticatedAppShell(
         footerVisible = true
     }
 
+    val fbUser = safeFirebaseUser(context)
     val activeProfileName = prefs.profileDisplayNameOverride.ifBlank {
-        Firebase.auth.currentUser?.displayName.orEmpty()
+        fbUser?.displayName.orEmpty()
     }.ifBlank { "Sahabat Beriman" }
     val activeProfileEmail = prefs.profileEmailOverride.ifBlank {
-        Firebase.auth.currentUser?.email.orEmpty()
+        fbUser?.email.orEmpty()
     }
     val activeProfilePhoto = prefs.profilePhotoUriOverride.ifBlank {
-        Firebase.auth.currentUser?.photoUrl?.toString().orEmpty()
+        fbUser?.photoUrl?.toString().orEmpty()
     }
 
     val showFooter = footerVisible && currentRoute !is AppRoute.Pengaturan

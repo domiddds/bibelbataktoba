@@ -54,6 +54,8 @@ import com.example.data.pickLocalized
 import com.example.data.local.DailyReadingEntity
 import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
+import com.example.ui.components.HorizontalScrollWithArrows
+import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -214,12 +216,8 @@ fun KalenderLiturgiScreen(
     } else {
         selectedDay.defaultTitleId
     }
-    val colorLabel = when (prefs.language) {
-        AppLanguage.BATAK_TOBA -> selPal.labelBt
-        AppLanguage.ENGLISH -> selPal.labelEn
-        AppLanguage.LATIN -> selPal.labelLa
-        else -> selPal.labelId
-    }
+    val colorLabel = AppStrings.liturgicalColorOnly(activeColorCode, prefs.language)
+    val rankLabel = AppStrings.liturgicalRankLabel(selectedDay.rank, prefs.language)
     val customDayPhoto = mediaByKey["day:${selectedDay.dateKey}"].orEmpty()
     val explanationText = cellsByKey["liturgy.explanation"]?.takeIf { it.isNotBlank() }
         ?: dayReading?.explanation?.takeIf { it.isNotBlank() }
@@ -301,7 +299,7 @@ fun KalenderLiturgiScreen(
                 IconButton(
                     onClick = {
                         val summary = buildString {
-                            append("$feastTitle\n${selectedDay.formattedDateId}\n${selectedDay.rank} • Warna $colorLabel")
+                            append("$feastTitle\n${selectedDay.formattedDateId}\n$rankLabel · $colorLabel")
                             readingItems.filter { it.reference.isNotBlank() }.forEach {
                                 append("\n- ${it.title}: ${it.reference}")
                             }
@@ -384,33 +382,39 @@ fun KalenderLiturgiScreen(
                 val centerItemWidth = 64.dp
                 val sidePad = ((maxWidth - centerItemWidth) / 2).coerceAtLeast(16.dp)
 
-                LazyRow(
-                    state = stripState,
-                    flingBehavior = snapBehavior,
-                    contentPadding = PaddingValues(horizontal = sidePad),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(92.dp)
-                        .testTag("kalender_date_strip")
+                HorizontalScrollWithArrows(
+                    listState = stripState,
+                    scrollByItems = 4,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    itemsIndexed(dateStrip, key = { _, item -> item.dateKey }) { idx, info ->
-                        val pal = liturgicalPaletteFor(info.colorCode)
-                        val isSelected = info.dateKey == selectedDay.dateKey
-                        val isToday = info.dateKey == todayInfo.dateKey
-                        DateStripItem(
-                            info = info,
-                            liturgicalFill = pal.heroFill,
-                            liturgicalInk = pal.heroInk,
-                            todayBorderColor = extra.activeAccent,
-                            isSelected = isSelected,
-                            isToday = isToday,
-                            onClick = {
-                                viewModel.selectCalendarDate(info.year, info.month, info.day)
-                                scrollToCenter(idx)
-                            }
-                        )
+                    LazyRow(
+                        state = stripState,
+                        flingBehavior = snapBehavior,
+                        contentPadding = PaddingValues(horizontal = sidePad),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.dp)
+                            .testTag("kalender_date_strip")
+                    ) {
+                        itemsIndexed(dateStrip, key = { _, item -> item.dateKey }) { idx, info ->
+                            val pal = liturgicalPaletteFor(info.colorCode)
+                            val isSelected = info.dateKey == selectedDay.dateKey
+                            val isToday = info.dateKey == todayInfo.dateKey
+                            DateStripItem(
+                                info = info,
+                                liturgicalFill = pal.heroFill,
+                                liturgicalInk = pal.heroInk,
+                                todayBorderColor = extra.activeAccent,
+                                isSelected = isSelected,
+                                isToday = isToday,
+                                onClick = {
+                                    viewModel.selectCalendarDate(info.year, info.month, info.day)
+                                    scrollToCenter(idx)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -446,12 +450,10 @@ fun KalenderLiturgiScreen(
                 } else {
                     animDay.defaultTitleId
                 }
-                val animColorLabel = when (prefs.language) {
-                    AppLanguage.BATAK_TOBA -> animPal.labelBt
-                    AppLanguage.ENGLISH -> animPal.labelEn
-                    AppLanguage.LATIN -> animPal.labelLa
-                    else -> animPal.labelId
-                }
+                val animColorCode = animReading?.color ?: animDay.colorCode
+                val animColorLabel = AppStrings.liturgicalColorOnly(animColorCode, prefs.language)
+                val animRankLabel = AppStrings.liturgicalRankLabel(animDay.rank, prefs.language)
+                val animCycleLabel = AppStrings.liturgicalCycleShort(animDay.sundayCycle, animDay.weekdayCycle, prefs.language)
                 val animCustomDayPhoto = mediaByKey["day:${animDay.dateKey}"].orEmpty()
                 val animExplanationText = cellsByKey["liturgy.explanation"]?.takeIf { it.isNotBlank() }
                     ?: animReading?.explanation?.takeIf { it.isNotBlank() }
@@ -471,13 +473,22 @@ fun KalenderLiturgiScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Tahun ${animDay.sundayCycle} · Siklus ${animDay.weekdayCycle}",
-                                    fontFamily = InterFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    color = animPal.heroInkMuted
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = LiturgicalIcons.LiturgicalCycle,
+                                        contentDescription = null,
+                                        tint = animPal.heroInkMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = animCycleLabel,
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = animPal.heroInkMuted
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = animPal.heroInk.copy(alpha = 0.12f)
@@ -494,7 +505,7 @@ fun KalenderLiturgiScreen(
                                         )
                                         Spacer(Modifier.width(5.dp))
                                         Text(
-                                            text = "${animDay.rank} • Warna $animColorLabel",
+                                            text = "$animRankLabel · $animColorLabel",
                                             fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 11.sp,

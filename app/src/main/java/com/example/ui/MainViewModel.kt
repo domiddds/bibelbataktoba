@@ -9,10 +9,9 @@ import com.example.audio.TtsPlaybackState
 import com.example.data.*
 import com.example.data.local.*
 import com.example.notifications.ReminderScheduler
-import com.google.firebase.Firebase
+import com.example.auth.safeFirebaseUser
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.UserProfileChangeRequest
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -167,7 +166,7 @@ class MainViewModel(
             val cleanPhoto = photoUri.trim()
             val cleanEmail = email.trim()
             prefsRepo.setProfileOverrides(cleanName, cleanPhoto, cleanEmail)
-            val fbUser = Firebase.auth.currentUser
+            val fbUser = safeFirebaseUser(appContext)
             if (fbUser != null && cleanName.isNotBlank()) {
                 runCatching {
                     val req = UserProfileChangeRequest.Builder()
@@ -189,7 +188,7 @@ class MainViewModel(
 
     fun deleteAccount(onDeleted: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
-            val fbUser = Firebase.auth.currentUser
+            val fbUser = safeFirebaseUser(appContext)
             if (fbUser == null) {
                 prefsRepo.clearProfileOverrides()
                 _toastMessage.value = "Data profil pratinjau lokal telah dihapus."

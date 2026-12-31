@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,11 +26,15 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -314,14 +320,6 @@ fun SanctuaryDrawerSheet(
                             overflow = TextOverflow.Ellipsis,
                             color = extra.liturgical.heroInkMuted
                         )
-                        Text(
-                            text = "${liturgicalDay.seasonNameId} · Tahun ${liturgicalDay.sundayCycle} · Siklus ${liturgicalDay.weekdayCycle}",
-                            fontFamily = InterFontFamily,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = extra.liturgical.heroInkMuted.copy(alpha = 0.85f)
-                        )
                     }
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
@@ -392,6 +390,68 @@ fun SanctuaryDrawerSheet(
 
             DrawerSectionRule()
 
+            // Magisterium dan Ajaran Gereja Katolik (positioned above Ibadah/Worship)
+            DrawerHeading(
+                title = AppStrings.headingMagisterium(language),
+                latinSubLabel = if (showIdSub) "Magisterium dan Ajaran Gereja Katolik" else null,
+                icon = LiturgicalIcons.Magisterium
+            )
+            DrawerSubHeading("Munus Docendi")
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("DOCTRINE", language),
+                Icons.Rounded.School,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOCTRINE",
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Doctrine" else null,
+                tag = "drawer_docendi_doctrine"
+            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOCTRINE")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("DOGMA", language),
+                Icons.Rounded.Verified,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOGMA",
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Dogma" else null,
+                tag = "drawer_docendi_dogma"
+            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOGMA")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("KATEKISMUS", language),
+                Icons.AutoMirrored.Rounded.MenuBook,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && (currentRoute.initialCategory == "KATEKISMUS" || currentRoute.initialCategory == null),
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Katekismus (CCC)" else null,
+                tag = "drawer_docendi_katekismus"
+            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "KATEKISMUS")) }
+
+            DrawerSubHeading("Munus Regendi")
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("COCL_KHK", language),
+                Icons.Rounded.Gavel,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "REGENDI",
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Hukum Kanonik" else null,
+                tag = "drawer_munus_regendi"
+            ) { onNavigate(AppRoute.Magisterium("REGENDI", "COCL_KHK")) }
+
+            DrawerSubHeading("Munus Sanctificandi")
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("LITURGI", language),
+                LiturgicalIcons.SacramentsDove,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && currentRoute.initialCategory == "LITURGI",
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Sakramen" else null,
+                tag = "drawer_sanctificandi_liturgi"
+            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "LITURGI")) }
+            DrawerSubItem(
+                AppStrings.magisteriumCategoryTitle("DOKUMEN_LITURGI", language),
+                Icons.Rounded.Description,
+                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && (currentRoute.initialCategory == "DOKUMEN_LITURGI" || currentRoute.initialCategory == null),
+                indent = 20.dp,
+                latinSubLabel = if (showIdSub) "Dokumen Liturgi" else null,
+                tag = "drawer_sanctificandi_dokumen"
+            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "DOKUMEN_LITURGI")) }
+
+            DrawerSectionRule()
+
             // Ibadah
             DrawerHeading(
                 title = AppStrings.navWorship(language),
@@ -447,68 +507,6 @@ fun SanctuaryDrawerSheet(
                 latinSubLabel = if (showIdSub) "Teks Misa" else null,
                 tag = "drawer_teks_misa"
             ) { onNavigate(AppRoute.WorshipGuide("TEKS_MISA")) }
-
-            DrawerSectionRule()
-
-            // Magisterium dan Ajaran Gereja Katolik
-            DrawerHeading(
-                title = AppStrings.headingMagisterium(language),
-                latinSubLabel = if (showIdSub) "Magisterium dan Ajaran Gereja Katolik" else null,
-                icon = LiturgicalIcons.Magisterium
-            )
-            DrawerSubHeading("Munus Docendi")
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("DOCTRINE", language),
-                Icons.Rounded.School,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOCTRINE",
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Doctrine" else null,
-                tag = "drawer_docendi_doctrine"
-            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOCTRINE")) }
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("DOGMA", language),
-                Icons.Rounded.Verified,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && currentRoute.initialCategory == "DOGMA",
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Dogma" else null,
-                tag = "drawer_docendi_dogma"
-            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "DOGMA")) }
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("KATEKISMUS", language),
-                Icons.AutoMirrored.Rounded.MenuBook,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "DOCENDI" && (currentRoute.initialCategory == "KATEKISMUS" || currentRoute.initialCategory == null),
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Katekismus (CCC)" else null,
-                tag = "drawer_docendi_katekismus"
-            ) { onNavigate(AppRoute.Magisterium("DOCENDI", "KATEKISMUS")) }
-
-            DrawerSubHeading("Munus Regendi")
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("COCL_KHK", language),
-                Icons.Rounded.Gavel,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "REGENDI",
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Hukum Kanonik" else null,
-                tag = "drawer_munus_regendi"
-            ) { onNavigate(AppRoute.Magisterium("REGENDI", "COCL_KHK")) }
-
-            DrawerSubHeading("Munus Sanctificandi")
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("LITURGI", language),
-                Icons.Rounded.AutoAwesome,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && currentRoute.initialCategory == "LITURGI",
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Liturgi" else null,
-                tag = "drawer_sanctificandi_liturgi"
-            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "LITURGI")) }
-            DrawerSubItem(
-                AppStrings.magisteriumCategoryTitle("DOKUMEN_LITURGI", language),
-                Icons.Rounded.Description,
-                currentRoute is AppRoute.Magisterium && currentRoute.munus == "SANCTIFICANDI" && (currentRoute.initialCategory == "DOKUMEN_LITURGI" || currentRoute.initialCategory == null),
-                indent = 20.dp,
-                latinSubLabel = if (showIdSub) "Dokumen Liturgi" else null,
-                tag = "drawer_sanctificandi_dokumen"
-            ) { onNavigate(AppRoute.Magisterium("SANCTIFICANDI", "DOKUMEN_LITURGI")) }
 
             DrawerSectionRule()
 
@@ -625,7 +623,7 @@ private fun DrawerHeading(
 ) {
     val extra = LocalSanctuaryColors.current
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp, end = 8.dp)
     ) {
         if (icon != null) {
@@ -633,7 +631,7 @@ private fun DrawerHeading(
                 imageVector = icon,
                 contentDescription = title,
                 tint = extra.activeAccent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.padding(top = 1.dp).size(20.dp)
             )
             Spacer(Modifier.width(10.dp))
         }
@@ -695,14 +693,14 @@ private fun DrawerSubItem(
 ) {
     val extra = LocalSanctuaryColors.current
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) extra.activeAccent.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(start = indent, end = 12.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = indent, end = 12.dp, top = 10.dp, bottom = 10.dp)
             .testTag(tag)
     ) {
         Icon(
@@ -712,7 +710,9 @@ private fun DrawerSubItem(
                 isTopLevelHeading || selected -> extra.activeAccent
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.size(if (isTopLevelHeading) 20.dp else 18.dp)
+            modifier = Modifier
+                .padding(top = if (isTopLevelHeading) 1.dp else 0.dp)
+                .size(if (isTopLevelHeading) 20.dp else 18.dp)
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -840,6 +840,105 @@ fun LanguagePillBar(
                     fontSize = 12.sp,
                     color = if (active) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Wraps a LazyRow with soft edge fade and small left/right triangular arrows indicating
+ * more scrollable content. Each arrow automatically disappears at its respective edge.
+ */
+@Composable
+fun HorizontalScrollWithArrows(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    edgeBackgroundColor: Color = MaterialTheme.colorScheme.background,
+    scrollByItems: Int = 3,
+    content: @Composable () -> Unit
+) {
+    val extra = LocalSanctuaryColors.current
+    val scope = rememberCoroutineScope()
+    val canLeft = listState.canScrollBackward
+    val canRight = listState.canScrollForward
+
+    Box(modifier = modifier) {
+        content()
+
+        AnimatedVisibility(
+            visible = canLeft,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.CenterStart).matchParentSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(34.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(edgeBackgroundColor, edgeBackgroundColor.copy(alpha = 0.7f), Color.Transparent)
+                            )
+                        )
+                        .clickable {
+                            scope.launch {
+                                val target = (listState.firstVisibleItemIndex - scrollByItems).coerceAtLeast(0)
+                                listState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Canvas(modifier = Modifier.padding(start = 4.dp).size(width = 7.dp, height = 11.dp)) {
+                        val path = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(0f, size.height / 2f)
+                            lineTo(size.width, size.height)
+                            close()
+                        }
+                        drawPath(path, color = extra.activeAccent.copy(alpha = 0.72f))
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = canRight,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd).matchParentSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(34.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, edgeBackgroundColor.copy(alpha = 0.7f), edgeBackgroundColor)
+                            )
+                        )
+                        .clickable {
+                            scope.launch {
+                                val total = listState.layoutInfo.totalItemsCount
+                                val target = (listState.firstVisibleItemIndex + scrollByItems).coerceAtMost((total - 1).coerceAtLeast(0))
+                                listState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Canvas(modifier = Modifier.padding(end = 4.dp).size(width = 7.dp, height = 11.dp)) {
+                        val path = Path().apply {
+                            moveTo(0f, 0f)
+                            lineTo(size.width, size.height / 2f)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(path, color = extra.activeAccent.copy(alpha = 0.72f))
+                    }
+                }
             }
         }
     }

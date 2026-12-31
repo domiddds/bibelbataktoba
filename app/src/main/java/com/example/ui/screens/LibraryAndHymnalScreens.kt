@@ -73,7 +73,7 @@ fun MagisteriumScreen(
             "DOGMA" -> c == "DOGMA"
             "KATEKISMUS", "CCC", "KOMPENDIUM" -> c in listOf("CCC", "KOMPENDIUM", "KATEKISMUS")
             "COCL_KHK", "HUKUM_KANONIK" -> c in listOf("COCL_KHK", "HUKUM_KANONIK", "CANON_LAW", "KHK")
-            "LITURGI" -> c == "LITURGI"
+            "LITURGI", "SAKRAMEN", "SACRAMENTS" -> c in listOf("LITURGI", "SAKRAMEN", "SACRAMENTS")
             "DOKUMEN_LITURGI", "LITURGY_NORM" -> c in listOf("LITURGY_NORM", "DOKUMEN_LITURGI")
             else -> true
         }
@@ -511,7 +511,7 @@ fun BukuLaguScreen(
                     border = BorderStroke(1.dp, extra.border),
                     modifier = Modifier.fillMaxWidth().clickable { selectedHymn = hymn }
                 ) {
-                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                         if (hymnPhoto.isNotBlank()) {
                             AsyncImage(
                                 model = hymnPhoto,
@@ -543,7 +543,12 @@ fun BukuLaguScreen(
                             Text(hymn.title, fontFamily = LoraFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                             Text("${hymn.category} · $bookTitle", fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(LiturgicalIcons.hymnBookIcon(selectedBook), contentDescription = null, tint = extra.activeAccent, modifier = Modifier.size(20.dp))
+                        Icon(
+                            LiturgicalIcons.hymnBookIcon(selectedBook),
+                            contentDescription = null,
+                            tint = extra.activeAccent,
+                            modifier = Modifier.padding(top = 4.dp).size(20.dp)
+                        )
                     }
                 }
             }

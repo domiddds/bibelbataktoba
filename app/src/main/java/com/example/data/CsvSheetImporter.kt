@@ -14,6 +14,7 @@ data class CsvParsePreview(
 
 object CsvSheetTemplates {
     val allTargetTypes = listOf(
+        "BIBLE_NAMES" to "Nama & Terjemahan Kitab (73 Kitab)",
         "BIBLE_BOOK" to "Ayat Kitab Suci (per Kitab)",
         "DAILY_READINGS" to "Bacaan Harian (A-B-C / I-II)",
         "SAINTS" to "Daftar Santo/Santa",
@@ -27,6 +28,7 @@ object CsvSheetTemplates {
     )
 
     fun headerTemplateFor(targetType: String): String = when (targetType) {
+        "BIBLE_NAMES" -> "code,testament,order_index,chapter_count,name_bt,name_id,name_en,name_la"
         "BIBLE_BOOK" -> "book_code,chapter,verse,heading,text_bt,text_id,text_en,text_la"
         "DAILY_READINGS" -> "date_or_key,sunday_cycle,weekday_cycle,season,color,rank,explanation,first_ref,first_text,psalm_ref,psalm_text,second_ref,second_text,gospel_ref,gospel_text,title_bt,title_id,title_en,title_la"
         "SAINTS" -> "month,day,rank,color,name_bt,name_id,name_en,name_la,bio_bt,bio_id,bio_en,bio_la,patronage"

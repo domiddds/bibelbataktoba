@@ -1,12 +1,21 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +23,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +39,8 @@ import com.example.data.CalendariumRomanumData
 import com.example.data.RomanCalendarDayEntry
 import com.example.data.pickLocalized
 import com.example.ui.MainViewModel
+import com.example.ui.components.HorizontalScrollWithArrows
+import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LiterataFontFamily
@@ -45,7 +57,7 @@ import com.example.ui.AppStrings
 private enum class ArtiWarnaTab(val label: String) {
     WARNA("Warna"),
     SIKLUS("Siklus A–B–C"),
-    SANTO("Perayaan Orang Kudus")
+    SANTO("Celebration of the Saints")
 }
 
 @Composable
@@ -102,6 +114,19 @@ fun ArtiWarnaLiturgiScreen(
 
     val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
 
+    val topTabsState = rememberLazyListState()
+    val monthStripState = rememberLazyListState()
+    var monthSwipeAccum by remember { mutableFloatStateOf(0f) }
+
+    fun shiftSaintMonth(delta: Int) {
+        val next = ((selectedMonth + delta) % 13 + 13) % 13
+        selectedMonth = next
+    }
+
+    LaunchedEffect(selectedMonth) {
+        monthStripState.animateScrollToItem(selectedMonth.coerceIn(0, 12))
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
             title = AppStrings.liturgicalColorsTitle(prefs.language),
@@ -109,25 +134,40 @@ fun ArtiWarnaLiturgiScreen(
             onMenuClick = onOpenDrawer
         )
 
-        // Section Tabs
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Section Tabs with soft left/right triangular scroll arrows
+        HorizontalScrollWithArrows(
+            listState = topTabsState,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items(ArtiWarnaTab.entries) { tab ->
-                FilterChip(
-                    selected = activeTab == tab,
-                    onClick = { activeTab = tab },
-                    label = {
-                        Text(
-                            tab.label,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp
-                        )
-                    },
-                    modifier = Modifier.testTag("arti_warna_tab_${tab.name.lowercase()}")
-                )
+            LazyRow(
+                state = topTabsState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(ArtiWarnaTab.entries) { tab ->
+                    FilterChip(
+                        selected = activeTab == tab,
+                        onClick = { activeTab = tab },
+                        leadingIcon = if (tab == ArtiWarnaTab.SIKLUS) {
+                            {
+                                Icon(
+                                    imageVector = LiturgicalIcons.LiturgicalCycle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        label = {
+                            Text(
+                                tab.label,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp
+                            )
+                        },
+                        modifier = Modifier.testTag("arti_warna_tab_${tab.name.lowercase()}")
+                    )
+                }
             }
         }
 
@@ -270,14 +310,25 @@ fun ArtiWarnaLiturgiScreen(
 
                 ArtiWarnaTab.SIKLUS -> {
                     item {
-                        Text(
-                            "Siklus Bacaan A–B–C (Minggu) & I–II (Harian)",
-                            fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            color = extra.activeAccent,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
+                        ) {
+                            Icon(
+                                imageVector = LiturgicalIcons.LiturgicalCycle,
+                                contentDescription = null,
+                                tint = extra.activeAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Siklus Bacaan A–B–C (Minggu) & I–II (Harian)",
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 19.sp,
+                                color = extra.activeAccent
+                            )
+                        }
                         Text(
                             "Tahun liturgi dimulai pada Hari Minggu Adven I (akhir November / awal Desember), bukan 1 Januari.",
                             fontFamily = InterFontFamily,
@@ -447,21 +498,62 @@ fun ArtiWarnaLiturgiScreen(
                         }
                     }
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = selectedMonth == 0,
-                                    onClick = { selectedMonth = 0 },
-                                    label = { Text("Semua", fontSize = 12.sp) }
-                                )
+                        HorizontalScrollWithArrows(
+                            listState = monthStripState,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            LazyRow(
+                                state = monthStripState,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedMonth == 0,
+                                        onClick = { selectedMonth = 0 },
+                                        label = { Text("All", fontSize = 12.sp) }
+                                    )
+                                }
+                                items((1..12).toList()) { m ->
+                                    FilterChip(
+                                        selected = selectedMonth == m,
+                                        onClick = { selectedMonth = m },
+                                        label = { Text(CalendariumRomanumData.monthShorts[m], fontSize = 12.sp) }
+                                    )
+                                }
                             }
-                            items((1..12).toList()) { m ->
-                                FilterChip(
-                                    selected = selectedMonth == m,
-                                    onClick = { selectedMonth = m },
-                                    label = { Text(CalendariumRomanumData.monthShorts[m], fontSize = 12.sp) }
-                                )
-                            }
+                        }
+                    }
+                    item {
+                        AnimatedContent(
+                            targetState = selectedMonth,
+                            transitionSpec = {
+                                val forward = targetState >= initialState
+                                (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { if (forward) it / 8 else -it / 8 })
+                                    .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { if (forward) -it / 8 else it / 8 })
+                            },
+                            label = "saintMonthHeaderTransition",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(selectedMonth) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { monthSwipeAccum = 0f },
+                                        onHorizontalDrag = { _, dragAmount -> monthSwipeAccum += dragAmount },
+                                        onDragEnd = {
+                                            if (monthSwipeAccum < -70f) shiftSaintMonth(1)
+                                            else if (monthSwipeAccum > 70f) shiftSaintMonth(-1)
+                                            monthSwipeAccum = 0f
+                                        }
+                                    )
+                                }
+                        ) { animMonth ->
+                            val monthLabel = if (animMonth == 0) "All Months (Jan–Dec)" else CalendariumRomanumData.monthNames[animMonth]
+                            Text(
+                                text = "$monthLabel · Swipe left/right to switch month",
+                                fontFamily = InterFontFamily,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
                         }
                     }
                     if (filteredSaints.isEmpty()) {
@@ -484,15 +576,29 @@ fun ArtiWarnaLiturgiScreen(
                     } else {
                         items(filteredSaints, key = { "${it.month}-${it.day}-${it.name}" }) { entry ->
                             val pal = liturgicalPaletteFor(entry.colorCode)
+                            val entryRankLabel = AppStrings.liturgicalRankLabel(entry.rank, prefs.language)
+                            val entryColorLabel = AppStrings.liturgicalColorOnly(entry.colorCode, prefs.language)
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, extra.border),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pointerInput(selectedMonth) {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { monthSwipeAccum = 0f },
+                                            onHorizontalDrag = { _, dragAmount -> monthSwipeAccum += dragAmount },
+                                            onDragEnd = {
+                                                if (monthSwipeAccum < -70f) shiftSaintMonth(1)
+                                                else if (monthSwipeAccum > 70f) shiftSaintMonth(-1)
+                                                monthSwipeAccum = 0f
+                                            }
+                                        )
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.Top
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -530,7 +636,7 @@ fun ArtiWarnaLiturgiScreen(
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "${entry.rank} · Warna ${pal.labelId}",
+                                            text = "$entryRankLabel · $entryColorLabel",
                                             fontFamily = InterFontFamily,
                                             fontSize = 11.5.sp,
                                             color = extra.activeAccent

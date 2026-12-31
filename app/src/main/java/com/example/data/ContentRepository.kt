@@ -2,9 +2,9 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.auth.safeFirebaseAuth
 import com.example.data.local.*
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -36,27 +36,38 @@ data class OfflineCacheStats(
 class ContentRepository(
     private val context: Context,
     private val dao: ContentDao,
-    private val db: FirebaseFirestore,
+    private val firestore: FirebaseFirestore?,
     private val csvImporter: CsvSheetImporter = CsvSheetImporter()
 ) {
     constructor(context: Context) : this(
         context = context.applicationContext,
         dao = AppDatabase.getInstance(context).contentDao(),
-        db = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        firestore = runCatching {
+            if (FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
+                FirebaseFirestore.getInstance(
+                    context.applicationContext.getString(R.string.firestore_database_id)
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
     )
 
-    private val auth = Firebase.auth
+    private val db: FirebaseFirestore
+        get() = firestore ?: throw IllegalStateException(
+            "Firebase belum dikonfigurasi (google-services.json tidak ditemukan)."
+        )
+
+    private val auth = safeFirebaseAuth(context)
 
     private fun requireUserId(): String =
-        auth.currentUser?.uid
+        auth?.currentUser?.uid
             ?: throw IllegalStateException("Silakan masuk dengan akun Google terlebih dahulu.")
 
-    fun hasSignedInUser(): Boolean = auth.currentUser != null
+    fun hasSignedInUser(): Boolean = auth?.currentUser != null
 
     fun isCurrentUserAdmin(): Boolean {
-        val user = auth.currentUser ?: return false
+        val user = auth?.currentUser ?: return false
         return user.isEmailVerified && user.email.equals("d4stkr@gmail.com", ignoreCase = true)
     }
 
@@ -118,8 +129,8 @@ class ContentRepository(
 
     // Admin Sheet Sources stream (only attached when authenticated admin)
     fun observeSheetSources(): Flow<List<SheetSourceModel>> = flow {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank() || !isCurrentUserAdmin()) {
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || !isCurrentUserAdmin() || firestore == null) {
             emit(emptyList())
             return@flow
         }
@@ -137,7 +148,7 @@ class ContentRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, "sheet_sources")
                     }
                     throw error
@@ -147,8 +158,8 @@ class ContentRepository(
 
     // Cloud -> Local Room offline sync
     suspend fun syncFromCloud(): Result<String> = withContext(Dispatchers.IO) {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank()) {
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || firestore == null) {
             return@withContext Result.success("Mode Pratinjau lokal aktif (masuk Google untuk sinkron cloud)")
         }
         try {
@@ -288,7 +299,7 @@ class ContentRepository(
         currentlySaved: Boolean
     ): Result<Boolean> {
         val docId = sanitizeId("${targetType}_${targetId}")
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         return try {
             if (currentlySaved) {
                 dao.deleteFavorite(docId)
@@ -325,7 +336,7 @@ class ContentRepository(
     // Rosary / Novena progress
     suspend fun saveProgress(trackType: String, trackKey: String, step: Int, total: Int): Result<Unit> {
         val docId = sanitizeId("${trackType}_${trackKey}")
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank()) return Result.success(Unit)
         return try {
             val payload = mapOf(
@@ -363,6 +374,39 @@ class ContentRepository(
             if (hasCloudAdmin) requireUserId()
             var count = 0
             when (targetType) {
+                "BIBLE_NAMES" -> {
+                    val entities = mutableListOf<BibleBookEntity>()
+                    preview.rows.forEachIndexed { idx, row ->
+                        val code = (row["code"] ?: row["book_code"]).orEmpty().uppercase().trim()
+                        if (code.isBlank()) return@forEachIndexed
+                        val testament = row["testament"].orEmpty().uppercase().trim().ifBlank { "OT" }
+                        val order = row["order_index"]?.toIntOrNull() ?: (idx + 1)
+                        val chapters = row["chapter_count"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        val nameBt = row["name_bt"].orEmpty().trim()
+                        val nameId = row["name_id"].orEmpty().trim().ifBlank { nameBt.ifBlank { code } }
+                        val nameEn = row["name_en"].orEmpty().trim().ifBlank { nameId }
+                        val nameLa = row["name_la"].orEmpty().trim().ifBlank { nameEn }
+                        val payload = mapOf(
+                            "code" to code,
+                            "testament" to testament,
+                            "orderIndex" to order.toLong(),
+                            "chapterCount" to chapters.toLong(),
+                            "nameBt" to nameBt.take(120),
+                            "nameId" to nameId.take(120),
+                            "nameEn" to nameEn.take(120),
+                            "nameLa" to nameLa.take(120),
+                            "published" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (hasCloudAdmin && firestore != null) {
+                            db.collection("bible_books").document(code).set(payload).await()
+                        }
+                        entities.add(BibleBookEntity(code, testament, order, chapters, nameBt, nameId, nameEn, nameLa))
+                        count++
+                    }
+                    if (entities.isNotEmpty()) dao.upsertBooks(entities)
+                }
+
                 "BIBLE_BOOK" -> {
                     val entities = mutableListOf<BibleVerseEntity>()
                     preview.rows.forEach { row ->

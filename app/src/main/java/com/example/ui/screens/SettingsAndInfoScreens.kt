@@ -37,8 +37,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.shareText
 import com.example.ui.theme.*
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.auth.safeFirebaseUser
 
 @Composable
 fun PengaturanScreen(
@@ -54,7 +53,7 @@ fun PengaturanScreen(
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val stats by viewModel.cacheStats.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
-    val user = Firebase.auth.currentUser
+    val user = safeFirebaseUser(context)
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()

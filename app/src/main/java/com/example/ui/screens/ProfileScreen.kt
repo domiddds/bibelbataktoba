@@ -40,8 +40,7 @@ import com.example.ui.components.SubScreenHeader
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalSanctuaryColors
 import com.example.ui.theme.LoraFontFamily
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.auth.safeFirebaseUser
 import java.io.File
 import java.util.UUID
 
@@ -66,7 +65,7 @@ fun ProfileScreen(
     val context = LocalContext.current
     val extra = LocalSanctuaryColors.current
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
-    val user = Firebase.auth.currentUser
+    val user = safeFirebaseUser(context)
     val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
 
     val initialName = prefs.profileDisplayNameOverride.ifBlank { user?.displayName.orEmpty() }.ifBlank { "Sahabat Beriman" }

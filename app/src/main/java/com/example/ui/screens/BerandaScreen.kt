@@ -44,7 +44,10 @@ import com.example.data.local.DailyReadingEntity
 import com.example.data.local.SaintEntity
 import com.example.ui.AppRoute
 import com.example.ui.AppStrings
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import com.example.ui.components.LanguageDropdownButton
+import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LiterataFontFamily
@@ -88,12 +91,9 @@ fun BerandaScreen(
 
     var activeReadingPopup by remember { mutableStateOf<ReadingPopupData?>(null) }
 
-    val colorLabel = when (language) {
-        AppLanguage.BATAK_TOBA -> extra.liturgical.labelBt
-        AppLanguage.ENGLISH -> extra.liturgical.labelEn
-        AppLanguage.LATIN -> extra.liturgical.labelLa
-        else -> extra.liturgical.labelId
-    }
+    val colorLabel = AppStrings.liturgicalColorOnly(extra.liturgical.code, language)
+    val rankLabel = AppStrings.liturgicalRankLabel(liturgicalDay.rank, language)
+    val cycleLabel = AppStrings.liturgicalCycleShort(liturgicalDay.sundayCycle, liturgicalDay.weekdayCycle, language)
     val greeting = AppStrings.greeting(language)
     val baseFeastTitle = if (reading != null) {
         pickLocalized(language, reading.titleBt, reading.titleId, reading.titleEn, reading.titleLa)
@@ -225,7 +225,7 @@ fun BerandaScreen(
                     .testTag("hero_liturgical_card")
             ) {
                 Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
-                    // Top Row: Left = KALENDER LITURGI + smaller Tahun/Siklus below; Right = Rank • Warna
+                    // Top Row: Left = KALENDER LITURGI (single line) + smaller Tahun/Siklus with cross-cycle icon below; Right = 2-line Rank · / Color badge
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -235,45 +235,77 @@ fun BerandaScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
                                         .background(extra.liturgical.heroAccentDot)
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(
                                     text = "KALENDER LITURGI",
                                     fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 1.sp,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 0.8.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = extra.liturgical.heroInkMuted
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Tahun ${liturgicalDay.sundayCycle} · Siklus ${liturgicalDay.weekdayCycle}",
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 11.sp,
-                                color = extra.liturgical.heroInkMuted.copy(alpha = 0.9f),
-                                modifier = Modifier.padding(start = 17.dp)
-                            )
+                            Spacer(Modifier.height(3.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 15.dp)
+                            ) {
+                                Icon(
+                                    imageVector = LiturgicalIcons.LiturgicalCycle,
+                                    contentDescription = null,
+                                    tint = extra.liturgical.heroInkMuted.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = cycleLabel,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = extra.liturgical.heroInkMuted.copy(alpha = 0.9f)
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(14.dp),
                             color = extra.liturgical.heroInk.copy(alpha = 0.1f)
                         ) {
-                            Text(
-                                text = "${liturgicalDay.rank} • Warna $colorLabel",
+                            val tightStyle = TextStyle(
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 10.5.sp,
+                                lineHeight = 11.sp,
                                 color = extra.liturgical.heroInk,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
                             )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "$rankLabel ·",
+                                    style = tightStyle,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = colorLabel,
+                                    style = tightStyle.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
 

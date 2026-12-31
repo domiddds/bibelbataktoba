@@ -237,10 +237,11 @@ object AppStrings {
             AppLanguage.ENGLISH -> "Canon Law (CIC)"
             else -> "Hukum Kanonik"
         }
-        "LITURGI" -> when (lang) {
-            AppLanguage.LATIN -> "Liturgia"
-            AppLanguage.ENGLISH -> "Liturgy"
-            else -> "Liturgi"
+        "LITURGI", "SAKRAMEN", "SACRAMENTS" -> when (lang) {
+            AppLanguage.LATIN -> "Sacramenta"
+            AppLanguage.ENGLISH -> "Sacraments"
+            AppLanguage.BATAK_TOBA -> "Sakramen"
+            AppLanguage.INDONESIAN -> "Sakramen"
         }
         "DOKUMEN_LITURGI", "LITURGY_NORM" -> when (lang) {
             AppLanguage.LATIN -> "Documenta Liturgica"
@@ -259,8 +260,92 @@ object AppStrings {
         "DOGMA" -> "Dogma"
         "KATEKISMUS", "CCC", "KOMPENDIUM" -> "Katekismus (CCC)"
         "COCL_KHK", "HUKUM_KANONIK" -> "Hukum Kanonik"
-        "LITURGI" -> "Liturgi"
+        "LITURGI", "SAKRAMEN", "SACRAMENTS" -> "Sakramen"
         "DOKUMEN_LITURGI", "LITURGY_NORM" -> "Dokumen Liturgi"
         else -> "Katekismus (CCC)"
+    }
+
+    fun liturgicalRankLabel(rank: String, lang: AppLanguage): String {
+        val r = rank.trim()
+        return when (lang) {
+            AppLanguage.ENGLISH -> when (r.lowercase()) {
+                "hari raya" -> "Solemnity"
+                "pesta" -> "Feast"
+                "peringatan", "peringatan wajib" -> "Memorial"
+                "peringatan fakultatif" -> "Optional Memorial"
+                "oktaf" -> "Octave"
+                "minggu" -> "Sunday"
+                "feria" -> "Weekday"
+                "trihari suci" -> "Triduum"
+                "hari puasa & pantang" -> "Fast & Abstinence"
+                else -> r
+            }
+            AppLanguage.LATIN -> when (r.lowercase()) {
+                "hari raya" -> "Sollemnitas"
+                "pesta" -> "Festum"
+                "peringatan", "peringatan wajib" -> "Memoria"
+                "peringatan fakultatif" -> "Memoria ad libitum"
+                "oktaf" -> "Octava"
+                "minggu" -> "Dominica"
+                "feria" -> "Feria"
+                "trihari suci" -> "Triduum"
+                else -> r
+            }
+            AppLanguage.BATAK_TOBA -> when (r.lowercase()) {
+                "hari raya" -> "Ari Raya"
+                "pesta" -> "Pesta"
+                "oktaf" -> "Oktaf"
+                "minggu" -> "Minggu"
+                "feria" -> "Ari Biasa"
+                else -> r
+            }
+            AppLanguage.INDONESIAN -> r
+        }
+    }
+
+    fun liturgicalColorOnly(colorCode: String, lang: AppLanguage): String = when (colorCode.uppercase()) {
+        "PUTIH" -> when (lang) {
+            AppLanguage.BATAK_TOBA -> "Bontar"
+            AppLanguage.ENGLISH -> "White"
+            AppLanguage.LATIN -> "Albus"
+            AppLanguage.INDONESIAN -> "Putih"
+        }
+        "MERAH" -> when (lang) {
+            AppLanguage.BATAK_TOBA -> "Rara"
+            AppLanguage.ENGLISH -> "Red"
+            AppLanguage.LATIN -> "Ruber"
+            AppLanguage.INDONESIAN -> "Merah"
+        }
+        "HIJAU" -> when (lang) {
+            AppLanguage.BATAK_TOBA -> "Rata"
+            AppLanguage.ENGLISH -> "Green"
+            AppLanguage.LATIN -> "Viridis"
+            AppLanguage.INDONESIAN -> "Hijau"
+        }
+        "UNGU" -> when (lang) {
+            AppLanguage.BATAK_TOBA -> "Rara Tua"
+            AppLanguage.ENGLISH -> "Purple"
+            AppLanguage.LATIN -> "Violaceus"
+            AppLanguage.INDONESIAN -> "Ungu"
+        }
+        "MERAH_MUDA" -> when (lang) {
+            AppLanguage.BATAK_TOBA -> "Rara Muda"
+            AppLanguage.ENGLISH -> "Rose"
+            AppLanguage.LATIN -> "Rosaceus"
+            AppLanguage.INDONESIAN -> "Merah Muda"
+        }
+        else -> when (lang) {
+            AppLanguage.ENGLISH -> "White"
+            AppLanguage.LATIN -> "Albus"
+            AppLanguage.BATAK_TOBA -> "Bontar"
+            AppLanguage.INDONESIAN -> "Putih"
+        }
+    }
+
+    fun liturgicalCycleShort(sundayCycle: String, weekdayCycle: String, lang: AppLanguage): String = when (lang) {
+        AppLanguage.ENGLISH -> "Year $sundayCycle · Cycle $weekdayCycle"
+        AppLanguage.LATIN -> "Annus $sundayCycle · Cyclus $weekdayCycle"
+        AppLanguage.BATAK_TOBA -> "Taon $sundayCycle · Siklus $weekdayCycle"
+        AppLanguage.INDONESIAN -> "Tahun $sundayCycle · Siklus $weekdayCycle"
     }
 }
