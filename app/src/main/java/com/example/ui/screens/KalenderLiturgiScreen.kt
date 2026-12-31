@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,15 +36,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
@@ -136,6 +139,19 @@ fun KalenderLiturgiScreen(
     val stripState = rememberLazyListState(initialFirstVisibleItemIndex = initialIdx)
     val snapBehavior = rememberSnapFlingBehavior(lazyListState = stripState)
 
+    val dayPagerState = rememberPagerState(
+        initialPage = initialIdx.coerceIn(0, (dateStrip.size - 1).coerceAtLeast(0)),
+        pageCount = { dateStrip.size.coerceAtLeast(1) }
+    )
+    var pendingDayPage by remember { mutableStateOf<Int?>(null) }
+
+    val continuousPage by remember(dayPagerState, dateStrip.size) {
+        derivedStateOf {
+            val maxIdx = (dateStrip.size - 1).coerceAtLeast(0).toFloat()
+            (dayPagerState.currentPage + dayPagerState.currentPageOffsetFraction).coerceIn(0f, maxIdx)
+        }
+    }
+
     val centeredIndex by remember {
         derivedStateOf {
             val layoutInfo = stripState.layoutInfo
@@ -152,16 +168,55 @@ fun KalenderLiturgiScreen(
     var activeScrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val currentDateStrip by rememberUpdatedState(dateStrip)
     val currentSelectedDay by rememberUpdatedState(selectedDay)
+    val slotPx = with(LocalDensity.current) { 72.dp.toPx() }
 
-    // Only commit user-driven strip scrolls once fully settled and no programmatic animation is active
+    // Keep top date strip locked 1:1 to HorizontalPager swipe offset (zero glitch / lag)
+    LaunchedEffect(dayPagerState, slotPx) {
+        snapshotFlow {
+            Triple(
+                dayPagerState.currentPage,
+                dayPagerState.currentPageOffsetFraction,
+                dayPagerState.isScrollInProgress
+            )
+        }.collect { (page, offset, pagerScrolling) ->
+            if (pagerScrolling && activeScrollJob?.isActive != true) {
+                val maxIdx = (currentDateStrip.size - 1).coerceAtLeast(0)
+                val pos = (page + offset).coerceIn(0f, maxIdx.toFloat())
+                val idx = floor(pos).toInt()
+                val offsetPx = ((pos - idx) * slotPx).roundToInt()
+                stripState.scrollToItem(idx, offsetPx)
+            }
+        }
+    }
+
+    // Update selected day only when pager finishes settling on a new day
+    LaunchedEffect(dayPagerState) {
+        snapshotFlow { dayPagerState.settledPage }
+            .collect { settled ->
+                val pending = pendingDayPage
+                if (pending != null) {
+                    if (settled == pending) pendingDayPage = null
+                    return@collect
+                }
+                val info = currentDateStrip.getOrNull(settled)
+                if (info != null && info.dateKey != currentSelectedDay.dateKey) {
+                    viewModel.selectCalendarDate(info.year, info.month, info.day)
+                }
+            }
+    }
+
+    // Only commit user-driven strip scrolls once fully settled and pager isn't driving it
     LaunchedEffect(stripState) {
         snapshotFlow { stripState.isScrollInProgress }
             .collect { scrolling ->
-                if (!scrolling && activeScrollJob?.isActive != true) {
+                if (!scrolling && activeScrollJob?.isActive != true && !dayPagerState.isScrollInProgress) {
                     val idx = centeredIndex
                     val info = currentDateStrip.getOrNull(idx)
                     if (info != null && info.dateKey != currentSelectedDay.dateKey) {
                         viewModel.selectCalendarDate(info.year, info.month, info.day)
+                        pendingDayPage = idx
+                        dayPagerState.animateScrollToPage(idx)
+                        pendingDayPage = null
                     }
                 }
             }
@@ -171,12 +226,23 @@ fun KalenderLiturgiScreen(
         if (index !in currentDateStrip.indices) return
         activeScrollJob?.cancel()
         val gen = ++scrollGeneration
+        pendingDayPage = index
         activeScrollJob = scope.launch {
             try {
-                if (animate) stripState.animateScrollToItem(index)
-                else stripState.scrollToItem(index)
+                if (animate) {
+                    val stripAnim = launch { stripState.animateScrollToItem(index) }
+                    val pagerAnim = launch { dayPagerState.animateScrollToPage(index) }
+                    stripAnim.join()
+                    pagerAnim.join()
+                } else {
+                    stripState.scrollToItem(index)
+                    dayPagerState.scrollToPage(index)
+                }
             } finally {
-                if (scrollGeneration == gen) activeScrollJob = null
+                if (scrollGeneration == gen) {
+                    activeScrollJob = null
+                    pendingDayPage = null
+                }
             }
         }
     }
@@ -381,7 +447,7 @@ fun KalenderLiturgiScreen(
             }
         }
 
-        // Center-snapping horizontally scrollable date strip (no arrows on tall date strip)
+        // Top-aligned center-snapping date strip synced smoothly 1:1 with HorizontalPager
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val centerItemWidth = 64.dp
@@ -392,7 +458,7 @@ fun KalenderLiturgiScreen(
                     flingBehavior = snapBehavior,
                     contentPadding = PaddingValues(horizontal = sidePad),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(92.dp)
@@ -400,14 +466,14 @@ fun KalenderLiturgiScreen(
                 ) {
                     itemsIndexed(dateStrip, key = { _, item -> item.dateKey }) { idx, info ->
                         val pal = liturgicalPaletteFor(info.colorCode)
-                        val isSelected = info.dateKey == selectedDay.dateKey
                         val isToday = info.dateKey == todayInfo.dateKey
+                        val focus = (1f - abs(continuousPage - idx)).coerceIn(0f, 1f)
                         DateStripItem(
                             info = info,
                             liturgicalFill = pal.heroFill,
                             liturgicalInk = pal.heroInk,
                             todayBorderColor = extra.activeAccent,
-                            isSelected = isSelected,
+                            focus = focus,
                             isToday = isToday,
                             onClick = {
                                 viewModel.selectCalendarDate(info.year, info.month, info.day)
@@ -419,51 +485,20 @@ fun KalenderLiturgiScreen(
             }
         }
 
-        // Dynamic Hero Liturgical Card with real side-by-side HorizontalPager (adjacent days hang seamlessly)
+        // Dynamic Hero Liturgical Card with top-aligned side-by-side HorizontalPager
         item {
-            val selectedDayIndex = dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }
-                .coerceIn(0, (dateStrip.size - 1).coerceAtLeast(0))
-            val dayPagerState = rememberPagerState(
-                initialPage = selectedDayIndex,
-                pageCount = { dateStrip.size }
-            )
-            var pendingDayPage by remember(viewYear, viewMonth) { mutableStateOf<Int?>(null) }
-
-            LaunchedEffect(selectedDayIndex, viewYear, viewMonth) {
-                if (dateStrip.isNotEmpty() && dayPagerState.currentPage != selectedDayIndex) {
-                    pendingDayPage = selectedDayIndex
-                    dayPagerState.animateScrollToPage(selectedDayIndex)
-                    pendingDayPage = null
-                }
-            }
-
-            LaunchedEffect(dayPagerState, viewYear, viewMonth) {
-                snapshotFlow { dayPagerState.settledPage }
-                    .collect { settled ->
-                        val pending = pendingDayPage
-                        if (pending != null) {
-                            if (settled == pending) pendingDayPage = null
-                            return@collect
-                        }
-                        val info = currentDateStrip.getOrNull(settled)
-                        if (info != null && info.dateKey != currentSelectedDay.dateKey) {
-                            viewModel.selectCalendarDate(info.year, info.month, info.day)
-                            scrollToCenter(settled, animate = true)
-                        }
-                    }
-            }
-
             HorizontalPager(
                 state = dayPagerState,
                 beyondViewportPageCount = 1,
                 contentPadding = PaddingValues(horizontal = 18.dp),
                 pageSpacing = 12.dp,
+                verticalAlignment = Alignment.Top,
                 key = { idx -> dateStrip.getOrNull(idx)?.dateKey ?: "day_$idx" },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("kalender_hero_pager")
             ) { pageIdx ->
-                val animDay = dateStrip[pageIdx]
+                val animDay = dateStrip.getOrNull(pageIdx) ?: selectedDay
                 val animReading = allReadings.firstOrNull { it.dateKey == animDay.dateKey }
                 val animSaint = saints.firstOrNull { it.month == animDay.month && it.day == animDay.day }
                 val animPal = liturgicalPaletteFor(animReading?.color ?: animDay.colorCode)
@@ -908,22 +943,25 @@ private fun DateStripItem(
     liturgicalFill: Color,
     liturgicalInk: Color,
     todayBorderColor: Color,
-    isSelected: Boolean,
+    focus: Float,
     isToday: Boolean,
     onClick: () -> Unit
 ) {
-    // Fixed outer slot width (64.dp) ensures neighbors never jitter during snap fling!
-    val innerWidth by animateDpAsState(targetValue = if (isSelected) 64.dp else 46.dp, animationSpec = tween(220), label = "dateWidth")
-    val innerHeight by animateDpAsState(targetValue = if (isSelected) 86.dp else 66.dp, animationSpec = tween(220), label = "dateHeight")
-    val radius by animateDpAsState(targetValue = if (isSelected) 20.dp else 14.dp, animationSpec = tween(220), label = "dateRadius")
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) liturgicalFill else Color.Transparent,
-        animationSpec = tween(240),
-        label = "dateBg"
-    )
+    val t = focus.coerceIn(0f, 1f)
+    // Continuous interpolation driven by pager offset so day/date never shrinks or glitches mid-swipe
+    val innerWidth = lerpDp(46.dp, 64.dp, t)
+    val innerHeight = lerpDp(66.dp, 86.dp, t)
+    val radius = lerpDp(14.dp, 20.dp, t)
+    val bgColor = lerpColor(Color.Transparent, liturgicalFill, t)
+    val dayColor = lerpColor(MaterialTheme.colorScheme.onSurfaceVariant, liturgicalInk.copy(alpha = 0.9f), t)
+    val numBase = if (isToday) todayBorderColor else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+    val numColor = lerpColor(numBase, liturgicalInk, t)
+    val dayFontSp = (10f + (11.5f - 10f) * t).sp
+    val numFontSp = (16f + (23f - 16f) * t).sp
+    val gap = lerpDp(2.dp, 4.dp, t)
 
     Box(
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .width(64.dp)
             .height(90.dp)
@@ -938,8 +976,8 @@ private fun DateStripItem(
                 .clip(RoundedCornerShape(radius))
                 .background(bgColor)
                 .then(
-                    if (!isSelected && isToday) {
-                        Modifier.border(1.5.dp, todayBorderColor.copy(alpha = 0.65f), RoundedCornerShape(radius))
+                    if (t < 0.3f && isToday) {
+                        Modifier.border(1.5.dp, todayBorderColor.copy(alpha = 0.65f * (1f - t)), RoundedCornerShape(radius))
                     } else Modifier
                 )
                 .padding(vertical = 6.dp)
@@ -948,20 +986,20 @@ private fun DateStripItem(
                 text = info.shortDayId,
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (isSelected) 11.5.sp else 10.sp,
-                color = if (isSelected) liturgicalInk.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = dayFontSp,
+                maxLines = 1,
+                softWrap = false,
+                color = dayColor
             )
-            Spacer(Modifier.height(if (isSelected) 4.dp else 2.dp))
+            Spacer(Modifier.height(gap))
             Text(
                 text = "${info.day}",
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (isSelected) 23.sp else 16.sp,
-                color = when {
-                    isSelected -> liturgicalInk
-                    isToday -> todayBorderColor
-                    else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-                }
+                fontSize = numFontSp,
+                maxLines = 1,
+                softWrap = false,
+                color = numColor
             )
         }
     }

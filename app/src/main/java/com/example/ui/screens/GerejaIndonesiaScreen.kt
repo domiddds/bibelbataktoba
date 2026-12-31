@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,22 +24,28 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AppLanguage
+import com.example.data.KeuskupanDirectoryData
+import com.example.data.KeuskupanEntry
+import com.example.data.ParokiEntry
+import com.example.data.RegioGroup
 import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.components.HorizontalScrollWithArrows
-import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LiterataFontFamily
@@ -75,19 +89,6 @@ private val kwiEntries = listOf(
     )
 )
 
-private val keuskupanEntries = listOf(
-    ChurchDirectoryEntry("Keuskupan Agung Medan", "Sumatera", "Membawahi Keuskupan Padang dan Keuskupan Sibolga."),
-    ChurchDirectoryEntry("Keuskupan Agung Palembang", "Sumatera", "Membawahi Keuskupan Pangkalpinang dan Keuskupan Tanjungkarang."),
-    ChurchDirectoryEntry("Keuskupan Agung Jakarta", "Jawa", "Membawahi Keuskupan Bandung dan Keuskupan Bogor."),
-    ChurchDirectoryEntry("Keuskupan Agung Semarang", "Jawa", "Membawahi Keuskupan Malang, Keuskupan Purwokerto, dan Keuskupan Surabaya."),
-    ChurchDirectoryEntry("Keuskupan Agung Pontianak", "Kalimantan", "Membawahi Keuskupan Ketapang, Keuskupan Sanggau, dan Keuskupan Sintang."),
-    ChurchDirectoryEntry("Keuskupan Agung Samarinda", "Kalimantan", "Membawahi Keuskupan Banjarmasin, Keuskupan Palangkaraya, dan Keuskupan Tanjung Selor."),
-    ChurchDirectoryEntry("Keuskupan Agung Makassar", "Sulawesi", "Membawahi Keuskupan Amboina dan Keuskupan Manado."),
-    ChurchDirectoryEntry("Keuskupan Agung Ende", "Nusa Tenggara", "Membawahi Keuskupan Denpasar, Keuskupan Larantuka, Keuskupan Maumere, Keuskupan Ruteng, dan Keuskupan Labuan Bajo."),
-    ChurchDirectoryEntry("Keuskupan Agung Kupang", "Nusa Tenggara", "Membawahi Keuskupan Atambua dan Keuskupan Weetebula."),
-    ChurchDirectoryEntry("Keuskupan Agung Merauke", "Papua", "Membawahi Keuskupan Agats, Keuskupan Jayapura, Keuskupan Manokwari-Sorong, dan Keuskupan Timika.")
-)
-
 private val kongregasiEntries = listOf(
     ChurchDirectoryEntry("Tarekat Imam & Bruder", "Religius", "OFM, OFMCap, OFMConv, SJ, MSC, SVD, SCJ, MSF, OMI, O.Carm, CSE, CICM, SS.CC, SX, CMM, FIC, dan banyak lagi yang melayani paroki, seminari, serta misi di seluruh Indonesia."),
     ChurchDirectoryEntry("Kongregasi Suster", "Religius", "OSU, CB, FMM, SSpS, RGS, HK, KFS, PRR, PMY, SFD, AK, OSF, SCMM, dan berbagai tarekat biarawati yang mengabdi di bidang pendidikan, kesehatan, sosial, dan kontemplatif."),
@@ -121,6 +122,9 @@ fun GerejaIndonesiaScreen(
     val showIdSub = prefs.language == AppLanguage.LATIN && prefs.latinIncludeIndonesian
     val tabsState = rememberLazyListState()
 
+    // Single-open accordion state: tapping a diocese highlights & expands it while collapsing all others
+    var expandedKeuskupanId by remember { mutableStateOf<String?>("kam") }
+
     val tabTitle = when (activeTab) {
         GerejaTab.KWI -> AppStrings.kwiTitle(prefs.language)
         GerejaTab.KEUSKUPAN -> AppStrings.keuskupanTitle(prefs.language)
@@ -136,12 +140,12 @@ fun GerejaIndonesiaScreen(
         GerejaTab.AWAM -> "Kaum Awam dan Organisasi"
     }
 
-    val entries = when (activeTab) {
+    val standardEntries = when (activeTab) {
         GerejaTab.KWI -> kwiEntries
-        GerejaTab.KEUSKUPAN -> keuskupanEntries
         GerejaTab.KONGREGASI -> kongregasiEntries
         GerejaTab.KARYA -> karyaEntries
         GerejaTab.AWAM -> awamEntries
+        GerejaTab.KEUSKUPAN -> emptyList()
     }
 
     LaunchedEffect(activeTab) {
@@ -195,7 +199,7 @@ fun GerejaIndonesiaScreen(
                                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                         },
-                        label = { Text(label, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp) },
+                        label = { Text(label, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("gereja_tab_${tab.name.lowercase()}")
                     )
                 }
@@ -203,7 +207,9 @@ fun GerejaIndonesiaScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConnection),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -257,44 +263,315 @@ fun GerejaIndonesiaScreen(
                 }
             }
 
-            items(entries, key = { "${activeTab.name}_${it.title}" }) { entry ->
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, extra.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+            if (activeTab == GerejaTab.KEUSKUPAN) {
+                items(KeuskupanDirectoryData.regions, key = { "regio_${it.id}" }) { regio ->
+                    RegioNestedCard(
+                        regio = regio,
+                        expandedKeuskupanId = expandedKeuskupanId,
+                        onToggleKeuskupan = { id ->
+                            expandedKeuskupanId = if (expandedKeuskupanId == id) null else id
+                        }
+                    )
+                }
+            } else {
+                items(standardEntries, key = { "${activeTab.name}_${it.title}" }) { entry ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.border),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = extra.activeAccent.copy(alpha = 0.14f)
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = extra.activeAccent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = entry.tag,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = extra.activeAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
                             Text(
-                                text = entry.tag,
-                                fontFamily = InterFontFamily,
+                                text = entry.title,
+                                fontFamily = LoraFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = extra.activeAccent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                fontSize = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = entry.description,
+                                fontFamily = LiterataFontFamily,
+                                fontSize = 14.5.sp,
+                                lineHeight = 22.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            text = entry.title,
-                            fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Outer Level-1 box matching the user's wireframe:
+ * Regio / Special Ordinariate container -> nested Keuskupan single-open accordions ->
+ * italic Vikariat Episkopal / Dekanat label -> bordered Paroki card ->
+ * italic Rayon label -> bordered Stasi / Kapel card.
+ * No numbers are displayed.
+ */
+@Composable
+private fun RegioNestedCard(
+    regio: RegioGroup,
+    expandedKeuskupanId: String?,
+    onToggleKeuskupan: (String) -> Unit
+) {
+    val extra = LocalSanctuaryColors.current
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extra.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!regio.isSpecialOrdinariate) {
+                Text(
+                    text = regio.title,
+                    fontFamily = LoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
+            regio.dioceses.forEach { diocese ->
+                val isExpanded = expandedKeuskupanId == diocese.id
+                KeuskupanAccordionBox(
+                    diocese = diocese,
+                    isExpanded = isExpanded,
+                    onClick = { onToggleKeuskupan(diocese.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeuskupanAccordionBox(
+    diocese: KeuskupanEntry,
+    isExpanded: Boolean,
+    onClick: () -> Unit
+) {
+    val extra = LocalSanctuaryColors.current
+    val containerColor by animateColorAsState(
+        targetValue = if (isExpanded) {
+            extra.activeAccent.copy(alpha = 0.09f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        },
+        animationSpec = tween(200),
+        label = "keuskupanContainer"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isExpanded) extra.activeAccent.copy(alpha = 0.55f) else extra.border.copy(alpha = 0.7f),
+        animationSpec = tween(200),
+        label = "keuskupanBorder"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isExpanded) extra.activeAccent else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(200),
+        label = "keuskupanTitleColor"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("keuskupan_item_${diocese.id}")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (isExpanded) extra.activeAccent.copy(alpha = 0.18f)
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
                         )
+                ) {
+                    Icon(
+                        imageVector = diocese.icon,
+                        contentDescription = diocese.name,
+                        tint = if (isExpanded) extra.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = diocese.name,
+                    fontFamily = LoraFontFamily,
+                    fontWeight = if (isExpanded) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 14.5.sp,
+                    maxLines = if (isExpanded) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = titleColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (isExpanded) "Tutup" else "Buka",
+                    tint = titleColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (diocese.seatCity.isNotBlank()) {
                         Text(
-                            text = entry.description,
-                            fontFamily = LiterataFontFamily,
-                            fontSize = 14.5.sp,
-                            lineHeight = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = diocese.seatCity,
+                            fontFamily = InterFontFamily,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp)
                         )
+                    }
+
+                    diocese.subdivisions.forEach { subdivision ->
+                        // Italic title before Paroki (Vikariat Episkopal / Dekanat — interchangeable)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = subdivision.label,
+                                fontFamily = InterFontFamily,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.5.sp,
+                                color = extra.activeAccent.copy(alpha = 0.92f),
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                            )
+                            subdivision.parishes.forEach { paroki ->
+                                ParokiNestedBox(paroki = paroki)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParokiNestedBox(paroki: ParokiEntry) {
+    val extra = LocalSanctuaryColors.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, extra.border.copy(alpha = 0.85f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = paroki.name,
+                fontFamily = LoraFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (paroki.location.isNotBlank()) {
+                Text(
+                    text = paroki.location,
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            paroki.rayons.forEach { rayon ->
+                if (rayon.label.isNotBlank()) {
+                    // Italic Rayon title before Stasi/Kapel (not a new heading box)
+                    Text(
+                        text = rayon.label,
+                        fontFamily = InterFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+                    )
+                }
+                if (rayon.stations.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, extra.border.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rayon.stations.forEach { stasi ->
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "•",
+                                        fontSize = 12.sp,
+                                        color = extra.activeAccent
+                                    )
+                                    Text(
+                                        text = stasi.name,
+                                        fontFamily = InterFontFamily,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
