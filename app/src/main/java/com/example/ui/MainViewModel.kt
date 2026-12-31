@@ -27,7 +27,16 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPrefs())
 
     val books: StateFlow<List<BibleBookEntity>> = repository.observeBooks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .map { dbBooks ->
+            if (dbBooks.isEmpty()) {
+                StarterSeedData.bibleBooks
+            } else {
+                val byCode = dbBooks.associateBy { it.code }
+                StarterSeedData.bibleBooks.map { seed -> byCode[seed.code] ?: seed } +
+                    dbBooks.filter { db -> StarterSeedData.bibleBooks.none { it.code == db.code } }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StarterSeedData.bibleBooks)
 
     val verseCountsByBook: StateFlow<Map<String, Int>> = repository.observeVerseCountsByBook()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())

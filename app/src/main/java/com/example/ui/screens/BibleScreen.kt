@@ -17,12 +17,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,21 +124,54 @@ fun BibleScreen(
         "${activeBook.nameId} $selectedChapter"
     } else null
 
+    val pagerScope = rememberCoroutineScope()
+    val chapterPagerState = rememberPagerState(
+        initialPage = (selectedChapter - 1).coerceIn(0, maxChapters - 1),
+        pageCount = { maxChapters }
+    )
+    var pendingChapterPage by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(selectedBookCode, maxChapters) {
+        val targetPage = (selectedChapter - 1).coerceIn(0, maxChapters - 1)
+        pendingChapterPage = targetPage
+        if (chapterPagerState.currentPage != targetPage) {
+            chapterPagerState.scrollToPage(targetPage)
+        }
+        pendingChapterPage = null
+    }
+
+    LaunchedEffect(chapterPagerState, selectedBookCode) {
+        snapshotFlow { chapterPagerState.settledPage }
+            .collect { settled ->
+                val pending = pendingChapterPage
+                if (pending != null) {
+                    if (settled == pending) pendingChapterPage = null
+                    return@collect
+                }
+                val ch = settled + 1
+                if (ch != selectedChapter) {
+                    selectedChapter = ch
+                    viewModel.setLastRead(selectedBookCode, ch)
+                }
+            }
+    }
+
     val chapterStripState = rememberLazyListState()
     LaunchedEffect(selectedBookCode, selectedChapter) {
         val targetIdx = (selectedChapter - 1).coerceAtLeast(0)
         chapterStripState.animateScrollToItem((targetIdx - 1).coerceAtLeast(0))
     }
 
-    fun shiftChapter(delta: Int) {
-        val next = (selectedChapter + delta).coerceIn(1, maxChapters)
-        if (next != selectedChapter) {
-            selectedChapter = next
-            viewModel.setLastRead(selectedBookCode, next)
+    fun selectChapterViaChip(ch: Int) {
+        val targetPage = (ch - 1).coerceIn(0, maxChapters - 1)
+        selectedChapter = ch
+        pendingChapterPage = targetPage
+        viewModel.setLastRead(selectedBookCode, ch)
+        pagerScope.launch {
+            chapterPagerState.animateScrollToPage(targetPage)
+            pendingChapterPage = null
         }
     }
-
-    var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
@@ -197,10 +233,7 @@ fun BibleScreen(
                         .height(38.dp)
                         .clip(RoundedCornerShape(50))
                         .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                        .clickable {
-                            selectedChapter = ch
-                            viewModel.setLastRead(selectedBookCode, ch)
-                        }
+                        .clickable { selectChapterViaChip(ch) }
                         .animateContentSize(animationSpec = tween(180))
                         .padding(horizontal = if (isSelected) 16.dp else 12.dp)
                         .testTag("bible_chapter_chip_$ch")
@@ -244,29 +277,17 @@ fun BibleScreen(
             }
         }
 
-        // Reading Content with horizontal swipe left/right to move chapters
-        AnimatedContent(
-            targetState = selectedChapter,
-            transitionSpec = {
-                val forward = targetState > initialState
-                (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { if (forward) it / 4 else -it / 4 })
-                    .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { if (forward) -it / 4 else it / 4 })
-            },
-            label = "chapterSwipeTransition",
+        // Real HorizontalPager: adjacent chapters hang side-by-side following your finger seamlessly
+        HorizontalPager(
+            state = chapterPagerState,
+            beyondViewportPageCount = 1,
+            pageSpacing = 16.dp,
+            key = { pageIdx -> "${selectedBookCode}_ch_${pageIdx + 1}" },
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(selectedBookCode, selectedChapter, maxChapters) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragAccum = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
-                        onDragEnd = {
-                            if (dragAccum < -80f) shiftChapter(1)
-                            else if (dragAccum > 80f) shiftChapter(-1)
-                            dragAccum = 0f
-                        }
-                    )
-                }
-        ) { animChapter ->
+                .testTag("bible_chapter_pager")
+        ) { pageIdx ->
+            val animChapter = pageIdx + 1
             val displayVerses by remember(selectedBookCode, animChapter) {
                 viewModel.observeVerses(selectedBookCode, animChapter)
             }.collectAsStateWithLifecycle(initialValue = if (animChapter == selectedChapter) verses else emptyList())
@@ -499,12 +520,13 @@ fun BibleScreen(
                     val testamentTabsState = rememberLazyListState()
                     HorizontalScrollWithArrows(
                         listState = testamentTabsState,
-                        edgeBackgroundColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
                     ) {
                         LazyRow(
                             state = testamentTabsState,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val tabs = listOf(
@@ -517,7 +539,7 @@ fun BibleScreen(
                                 FilterChip(
                                     selected = selectedTestament == code,
                                     onClick = { selectedTestament = code },
-                                    label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                                    label = { Text(label, fontFamily = InterFontFamily, fontSize = 12.sp, maxLines = 1, softWrap = false) }
                                 )
                             }
                         }
@@ -561,11 +583,11 @@ fun BibleScreen(
                             }
                         } else if (selectedTestament == "ALL") {
                             val groups = listOf(
-                                "OT" to AppStrings.subOldTestament(prefs.language),
-                                "DEUTERO" to AppStrings.subDeutero(prefs.language),
-                                "NT" to AppStrings.subNewTestament(prefs.language)
+                                Triple("OT", AppStrings.subOldTestament(prefs.language), "PL"),
+                                Triple("DEUTERO", AppStrings.subDeutero(prefs.language), "DK"),
+                                Triple("NT", AppStrings.subNewTestament(prefs.language), "PB")
                             )
-                            groups.forEachIndexed { gIdx, (code, label) ->
+                            groups.forEachIndexed { gIdx, (code, label, shortBadge) ->
                                 val groupBooks = allBooks.filter { it.testament == code }.sortedBy { it.orderIndex }
                                 if (groupBooks.isNotEmpty()) {
                                     item(key = "section_header_$code") {
@@ -584,15 +606,35 @@ fun BibleScreen(
                                                     modifier = Modifier.padding(bottom = 12.dp)
                                                 )
                                             }
-                                            Text(
-                                                text = label,
-                                                fontFamily = LoraFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
-                                                letterSpacing = 0.2.sp,
-                                                color = extra.activeAccent,
-                                                modifier = Modifier.padding(horizontal = 4.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "$label (${groupBooks.size})",
+                                                    fontFamily = LoraFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 15.sp,
+                                                    letterSpacing = 0.2.sp,
+                                                    color = extra.activeAccent
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = extra.activeAccent.copy(alpha = 0.14f)
+                                                ) {
+                                                    Text(
+                                                        text = shortBadge,
+                                                        fontFamily = InterFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.5.sp,
+                                                        color = extra.activeAccent,
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     items(groupBooks, key = { it.code }) { book ->

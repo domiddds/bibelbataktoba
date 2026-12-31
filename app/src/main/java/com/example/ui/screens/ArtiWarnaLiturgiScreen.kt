@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.example.data.AppLanguage
 import com.example.ui.AppStrings
+import kotlinx.coroutines.launch
 
 private enum class ArtiWarnaTab {
     WARNA,
@@ -125,11 +128,35 @@ fun ArtiWarnaLiturgiScreen(
 
     val topTabsState = rememberLazyListState()
     val monthStripState = rememberLazyListState()
-    var monthSwipeAccum by remember { mutableFloatStateOf(0f) }
+    val pagerScope = rememberCoroutineScope()
+    val monthPagerState = rememberPagerState(
+        initialPage = selectedMonth.coerceIn(0, 12),
+        pageCount = { 13 }
+    )
+    var pendingMonthPage by remember { mutableStateOf<Int?>(null) }
 
-    fun shiftSaintMonth(delta: Int) {
-        val next = ((selectedMonth + delta) % 13 + 13) % 13
-        selectedMonth = next
+    LaunchedEffect(monthPagerState) {
+        snapshotFlow { monthPagerState.settledPage }
+            .collect { settled ->
+                val pending = pendingMonthPage
+                if (pending != null) {
+                    if (settled == pending) pendingMonthPage = null
+                    return@collect
+                }
+                if (settled != selectedMonth) {
+                    selectedMonth = settled
+                }
+            }
+    }
+
+    fun selectSaintMonth(month: Int) {
+        val clamped = month.coerceIn(0, 12)
+        selectedMonth = clamped
+        pendingMonthPage = clamped
+        pagerScope.launch {
+            monthPagerState.animateScrollToPage(clamped)
+            pendingMonthPage = null
+        }
     }
 
     LaunchedEffect(selectedMonth) {
@@ -551,147 +578,138 @@ fun ArtiWarnaLiturgiScreen(
                                 item {
                                     FilterChip(
                                         selected = selectedMonth == 0,
-                                        onClick = { selectedMonth = 0 },
-                                        label = { Text("All", fontSize = 12.sp) }
+                                        onClick = { selectSaintMonth(0) },
+                                        label = { Text("All", fontSize = 12.sp, maxLines = 1, softWrap = false) }
                                     )
                                 }
                                 items((1..12).toList()) { m ->
                                     FilterChip(
                                         selected = selectedMonth == m,
-                                        onClick = { selectedMonth = m },
-                                        label = { Text(CalendariumRomanumData.monthShorts[m], fontSize = 12.sp) }
+                                        onClick = { selectSaintMonth(m) },
+                                        label = { Text(CalendariumRomanumData.monthShorts[m], fontSize = 12.sp, maxLines = 1, softWrap = false) }
                                     )
                                 }
                             }
                         }
                     }
                     item {
-                        AnimatedContent(
-                            targetState = selectedMonth,
-                            transitionSpec = {
-                                val forward = targetState >= initialState
-                                (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { if (forward) it / 8 else -it / 8 })
-                                    .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { if (forward) -it / 8 else it / 8 })
-                            },
-                            label = "saintMonthHeaderTransition",
+                        HorizontalPager(
+                            state = monthPagerState,
+                            beyondViewportPageCount = 1,
+                            pageSpacing = 14.dp,
+                            verticalAlignment = Alignment.Top,
+                            key = { pageMonth -> "saint_month_page_$pageMonth" },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .pointerInput(selectedMonth) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { monthSwipeAccum = 0f },
-                                        onHorizontalDrag = { _, dragAmount -> monthSwipeAccum += dragAmount },
-                                        onDragEnd = {
-                                            if (monthSwipeAccum < -70f) shiftSaintMonth(1)
-                                            else if (monthSwipeAccum > 70f) shiftSaintMonth(-1)
-                                            monthSwipeAccum = 0f
-                                        }
-                                    )
+                                .testTag("saints_month_pager")
+                        ) { pageMonth ->
+                            val q = searchQuery.trim().lowercase()
+                            val pageSaints = remember(mergedSaints, pageMonth, q) {
+                                mergedSaints.filter { entry ->
+                                    val monthMatch = pageMonth == 0 || entry.month == pageMonth
+                                    val queryMatch = q.isBlank() ||
+                                        entry.name.lowercase().contains(q) ||
+                                        entry.rank.lowercase().contains(q) ||
+                                        CalendariumRomanumData.monthNames[entry.month].lowercase().contains(q) ||
+                                        "${entry.day}".contains(q)
+                                    monthMatch && queryMatch
                                 }
-                        ) { animMonth ->
-                            val monthLabel = if (animMonth == 0) "All Months (Jan–Dec)" else CalendariumRomanumData.monthNames[animMonth]
-                            Text(
-                                text = "$monthLabel · Swipe left/right to switch month",
-                                fontFamily = InterFontFamily,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    if (filteredSaints.isEmpty()) {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, extra.border),
-                                modifier = Modifier.fillMaxWidth()
+                            }
+                            val monthLabel = if (pageMonth == 0) "All Months (Jan–Dec)" else CalendariumRomanumData.monthNames[pageMonth]
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "Tidak ada peringatan yang cocok dengan pencarian \"$searchQuery\".",
+                                    text = "$monthLabel · Swipe left/right to switch month",
                                     fontFamily = InterFontFamily,
-                                    fontSize = 13.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(18.dp)
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                 )
-                            }
-                        }
-                    } else {
-                        items(filteredSaints, key = { "${it.month}-${it.day}-${it.name}" }) { entry ->
-                            val pal = liturgicalPaletteFor(entry.colorCode)
-                            val entryRankLabel = AppStrings.liturgicalRankLabel(entry.rank, prefs.language)
-                            val entryColorLabel = AppStrings.liturgicalColorOnly(entry.colorCode, prefs.language)
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, extra.border),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pointerInput(selectedMonth) {
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { monthSwipeAccum = 0f },
-                                            onHorizontalDrag = { _, dragAmount -> monthSwipeAccum += dragAmount },
-                                            onDragEnd = {
-                                                if (monthSwipeAccum < -70f) shiftSaintMonth(1)
-                                                else if (monthSwipeAccum > 70f) shiftSaintMonth(-1)
-                                                monthSwipeAccum = 0f
-                                            }
-                                        )
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                        modifier = Modifier
-                                            .width(52.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(pal.heroFill)
-                                            .padding(vertical = 8.dp)
+                                if (pageSaints.isEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, extra.border),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "${entry.day}",
-                                            fontFamily = LoraFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 17.sp,
-                                            color = pal.heroInk
-                                        )
-                                        Text(
-                                            text = CalendariumRomanumData.monthShorts[entry.month],
+                                            "Tidak ada peringatan yang cocok dengan pencarian \"$searchQuery\".",
                                             fontFamily = InterFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            color = pal.heroInkMuted
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(18.dp)
                                         )
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = entry.name,
-                                            fontFamily = LoraFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 15.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "$entryRankLabel · $entryColorLabel",
-                                            fontFamily = InterFontFamily,
-                                            fontSize = 11.5.sp,
-                                            color = extra.activeAccent
-                                        )
-                                        if (entry.note.isNotBlank()) {
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = entry.note,
-                                                fontFamily = InterFontFamily,
-                                                fontSize = 11.5.sp,
-                                                lineHeight = 16.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                } else {
+                                    pageSaints.forEach { entry ->
+                                        val pal = liturgicalPaletteFor(entry.colorCode)
+                                        val entryRankLabel = AppStrings.liturgicalRankLabel(entry.rank, prefs.language)
+                                        val entryColorLabel = AppStrings.liturgicalColorOnly(entry.colorCode, prefs.language)
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, extra.border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center,
+                                                    modifier = Modifier
+                                                        .width(52.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(pal.heroFill)
+                                                        .padding(vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${entry.day}",
+                                                        fontFamily = LoraFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 17.sp,
+                                                        color = pal.heroInk
+                                                    )
+                                                    Text(
+                                                        text = CalendariumRomanumData.monthShorts[entry.month],
+                                                        fontFamily = InterFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.sp,
+                                                        color = pal.heroInkMuted
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = entry.name,
+                                                        fontFamily = LoraFontFamily,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 15.sp,
+                                                        lineHeight = 20.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Spacer(Modifier.height(2.dp))
+                                                    Text(
+                                                        text = "$entryRankLabel · $entryColorLabel",
+                                                        fontFamily = InterFontFamily,
+                                                        fontSize = 11.5.sp,
+                                                        color = extra.activeAccent
+                                                    )
+                                                    if (entry.note.isNotBlank()) {
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = entry.note,
+                                                            fontFamily = InterFontFamily,
+                                                            fontSize = 11.5.sp,
+                                                            lineHeight = 16.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

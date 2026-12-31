@@ -84,6 +84,9 @@ class ContentRepository(
             dao.upsertAnnouncements(StarterSeedData.announcements)
             dao.upsertAppConfig(StarterSeedData.appConfig)
         } else {
+            if (dao.countBooks() < StarterSeedData.bibleBooks.size) {
+                dao.upsertBooks(StarterSeedData.bibleBooks)
+            }
             if (dao.countReadings() < StarterSeedData.dailyReadings.size) {
                 dao.upsertReadings(StarterSeedData.dailyReadings)
             }

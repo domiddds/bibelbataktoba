@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -28,14 +31,21 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
@@ -943,14 +953,15 @@ fun LanguagePillBar(
 }
 
 /**
- * Wraps a LazyRow with soft edge fade and small left/right triangular arrows indicating
- * more scrollable content. Each arrow automatically disappears at its respective edge.
+ * Wraps a horizontal title/chip LazyRow with sleek, transparent flanking left/right
+ * triangular arrows tightly scoped to the title row (zero full-height dark bar or overlay).
+ * Each arrow smoothly collapses away when scrolled to its respective edge.
  */
 @Composable
 fun HorizontalScrollWithArrows(
     listState: LazyListState,
     modifier: Modifier = Modifier,
-    edgeBackgroundColor: Color = MaterialTheme.colorScheme.background,
+    edgeBackgroundColor: Color = Color.Transparent,
     scrollByItems: Int = 3,
     content: @Composable () -> Unit
 ) {
@@ -958,83 +969,119 @@ fun HorizontalScrollWithArrows(
     val scope = rememberCoroutineScope()
     val canLeft = listState.canScrollBackward
     val canRight = listState.canScrollForward
+    val leftAlpha by animateFloatAsState(
+        targetValue = if (canLeft) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "scrollLeftArrowAlpha"
+    )
+    val rightAlpha by animateFloatAsState(
+        targetValue = if (canRight) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "scrollRightArrowAlpha"
+    )
+    val leftWidth by animateDpAsState(
+        targetValue = if (canLeft) 24.dp else 0.dp,
+        animationSpec = tween(durationMillis = 160),
+        label = "scrollLeftArrowWidth"
+    )
+    val rightWidth by animateDpAsState(
+        targetValue = if (canRight) 24.dp else 0.dp,
+        animationSpec = tween(durationMillis = 160),
+        label = "scrollRightArrowWidth"
+    )
 
-    Box(modifier = modifier) {
-        content()
-
-        AnimatedVisibility(
-            visible = canLeft,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart).matchParentSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .width(34.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(edgeBackgroundColor, edgeBackgroundColor.copy(alpha = 0.7f), Color.Transparent)
-                            )
-                        )
-                        .clickable {
-                            scope.launch {
-                                val target = (listState.firstVisibleItemIndex - scrollByItems).coerceAtLeast(0)
-                                listState.animateScrollToItem(target)
-                            }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leftWidth > 0.5.dp) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .width(leftWidth)
+                    .heightIn(min = 36.dp)
+                    .graphicsLayer { alpha = leftAlpha }
+                    .clickable(enabled = canLeft) {
+                        scope.launch {
+                            val target = (listState.firstVisibleItemIndex - scrollByItems).coerceAtLeast(0)
+                            listState.animateScrollToItem(target)
                         }
-                ) {
-                    Canvas(modifier = Modifier.padding(start = 4.dp).size(width = 7.dp, height = 11.dp)) {
-                        val path = Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(0f, size.height / 2f)
-                            lineTo(size.width, size.height)
-                            close()
-                        }
-                        drawPath(path, color = extra.activeAccent.copy(alpha = 0.72f))
                     }
+                    .testTag("scroll_arrow_left")
+            ) {
+                Canvas(modifier = Modifier.size(width = 7.dp, height = 11.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width, 0f)
+                        lineTo(0f, size.height / 2f)
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    drawPath(path, color = extra.activeAccent.copy(alpha = 0.85f))
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = canRight,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterEnd).matchParentSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    contentAlignment = Alignment.CenterEnd,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(34.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.Transparent, edgeBackgroundColor.copy(alpha = 0.7f), edgeBackgroundColor)
-                            )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val fadePx = 12.dp.toPx()
+                    if (leftAlpha > 0.01f && size.width > fadePx * 2f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 1f - leftAlpha), Color.Black),
+                                startX = 0f,
+                                endX = fadePx
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn
                         )
-                        .clickable {
-                            scope.launch {
-                                val total = listState.layoutInfo.totalItemsCount
-                                val target = (listState.firstVisibleItemIndex + scrollByItems).coerceAtMost((total - 1).coerceAtLeast(0))
-                                listState.animateScrollToItem(target)
-                            }
-                        }
-                ) {
-                    Canvas(modifier = Modifier.padding(end = 4.dp).size(width = 7.dp, height = 11.dp)) {
-                        val path = Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width, size.height / 2f)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(path, color = extra.activeAccent.copy(alpha = 0.72f))
                     }
+                    if (rightAlpha > 0.01f && size.width > fadePx * 2f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black, Color.Black.copy(alpha = 1f - rightAlpha)),
+                                startX = size.width - fadePx,
+                                endX = size.width
+                            ),
+                            topLeft = Offset(size.width - fadePx, 0f),
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                }
+        ) {
+            content()
+        }
+
+        if (rightWidth > 0.5.dp) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .width(rightWidth)
+                    .heightIn(min = 36.dp)
+                    .graphicsLayer { alpha = rightAlpha }
+                    .clickable(enabled = canRight) {
+                        scope.launch {
+                            val total = listState.layoutInfo.totalItemsCount
+                            val target = (listState.firstVisibleItemIndex + scrollByItems)
+                                .coerceAtMost((total - 1).coerceAtLeast(0))
+                            listState.animateScrollToItem(target)
+                        }
+                    }
+                    .testTag("scroll_arrow_right")
+            ) {
+                Canvas(modifier = Modifier.size(width = 7.dp, height = 11.dp)) {
+                    val path = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(size.width, size.height / 2f)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(path, color = extra.activeAccent.copy(alpha = 0.85f))
                 }
             }
         }

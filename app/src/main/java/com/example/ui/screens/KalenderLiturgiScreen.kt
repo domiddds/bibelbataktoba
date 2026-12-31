@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -379,75 +381,89 @@ fun KalenderLiturgiScreen(
             }
         }
 
-        // Center-snapping horizontally scrollable date strip (no scroll buttons below, selected date bigger & centered)
+        // Center-snapping horizontally scrollable date strip (no arrows on tall date strip)
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val centerItemWidth = 64.dp
                 val sidePad = ((maxWidth - centerItemWidth) / 2).coerceAtLeast(16.dp)
 
-                HorizontalScrollWithArrows(
-                    listState = stripState,
-                    scrollByItems = 4,
-                    modifier = Modifier.fillMaxWidth()
+                LazyRow(
+                    state = stripState,
+                    flingBehavior = snapBehavior,
+                    contentPadding = PaddingValues(horizontal = sidePad),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .testTag("kalender_date_strip")
                 ) {
-                    LazyRow(
-                        state = stripState,
-                        flingBehavior = snapBehavior,
-                        contentPadding = PaddingValues(horizontal = sidePad),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(92.dp)
-                            .testTag("kalender_date_strip")
-                    ) {
-                        itemsIndexed(dateStrip, key = { _, item -> item.dateKey }) { idx, info ->
-                            val pal = liturgicalPaletteFor(info.colorCode)
-                            val isSelected = info.dateKey == selectedDay.dateKey
-                            val isToday = info.dateKey == todayInfo.dateKey
-                            DateStripItem(
-                                info = info,
-                                liturgicalFill = pal.heroFill,
-                                liturgicalInk = pal.heroInk,
-                                todayBorderColor = extra.activeAccent,
-                                isSelected = isSelected,
-                                isToday = isToday,
-                                onClick = {
-                                    viewModel.selectCalendarDate(info.year, info.month, info.day)
-                                    scrollToCenter(idx)
-                                }
-                            )
-                        }
+                    itemsIndexed(dateStrip, key = { _, item -> item.dateKey }) { idx, info ->
+                        val pal = liturgicalPaletteFor(info.colorCode)
+                        val isSelected = info.dateKey == selectedDay.dateKey
+                        val isToday = info.dateKey == todayInfo.dateKey
+                        DateStripItem(
+                            info = info,
+                            liturgicalFill = pal.heroFill,
+                            liturgicalInk = pal.heroInk,
+                            todayBorderColor = extra.activeAccent,
+                            isSelected = isSelected,
+                            isToday = isToday,
+                            onClick = {
+                                viewModel.selectCalendarDate(info.year, info.month, info.day)
+                                scrollToCenter(idx)
+                            }
+                        )
                     }
                 }
             }
         }
 
-        // Dynamic Hero Liturgical Card with seamless swipe left/right + glitch-free crossfade
+        // Dynamic Hero Liturgical Card with real side-by-side HorizontalPager (adjacent days hang seamlessly)
         item {
-            AnimatedContent(
-                targetState = selectedDay,
-                contentKey = { it.dateKey },
-                transitionSpec = {
-                    val forward = targetState.dateKey >= initialState.dateKey
-                    (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { if (forward) it / 8 else -it / 8 })
-                        .togetherWith(fadeOut(tween(170)) + slideOutHorizontally(tween(190)) { if (forward) -it / 8 else it / 8 })
-                        .using(SizeTransform(clip = false))
-                },
-                label = "kalenderHeroTransition",
-                modifier = Modifier.pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { daySwipeAccum = 0f },
-                        onHorizontalDrag = { _, dragAmount -> daySwipeAccum += dragAmount },
-                        onDragCancel = { daySwipeAccum = 0f },
-                        onDragEnd = {
-                            if (daySwipeAccum < -75f) shiftDay(1)
-                            else if (daySwipeAccum > 75f) shiftDay(-1)
-                            daySwipeAccum = 0f
-                        }
-                    )
+            val selectedDayIndex = dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }
+                .coerceIn(0, (dateStrip.size - 1).coerceAtLeast(0))
+            val dayPagerState = rememberPagerState(
+                initialPage = selectedDayIndex,
+                pageCount = { dateStrip.size }
+            )
+            var pendingDayPage by remember(viewYear, viewMonth) { mutableStateOf<Int?>(null) }
+
+            LaunchedEffect(selectedDayIndex, viewYear, viewMonth) {
+                if (dateStrip.isNotEmpty() && dayPagerState.currentPage != selectedDayIndex) {
+                    pendingDayPage = selectedDayIndex
+                    dayPagerState.animateScrollToPage(selectedDayIndex)
+                    pendingDayPage = null
                 }
-            ) { animDay ->
+            }
+
+            LaunchedEffect(dayPagerState, viewYear, viewMonth) {
+                snapshotFlow { dayPagerState.settledPage }
+                    .collect { settled ->
+                        val pending = pendingDayPage
+                        if (pending != null) {
+                            if (settled == pending) pendingDayPage = null
+                            return@collect
+                        }
+                        val info = currentDateStrip.getOrNull(settled)
+                        if (info != null && info.dateKey != currentSelectedDay.dateKey) {
+                            viewModel.selectCalendarDate(info.year, info.month, info.day)
+                            scrollToCenter(settled, animate = true)
+                        }
+                    }
+            }
+
+            HorizontalPager(
+                state = dayPagerState,
+                beyondViewportPageCount = 1,
+                contentPadding = PaddingValues(horizontal = 18.dp),
+                pageSpacing = 12.dp,
+                key = { idx -> dateStrip.getOrNull(idx)?.dateKey ?: "day_$idx" },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("kalender_hero_pager")
+            ) { pageIdx ->
+                val animDay = dateStrip[pageIdx]
                 val animReading = allReadings.firstOrNull { it.dateKey == animDay.dateKey }
                 val animSaint = saints.firstOrNull { it.month == animDay.month && it.day == animDay.day }
                 val animPal = liturgicalPaletteFor(animReading?.color ?: animDay.colorCode)
@@ -469,7 +485,6 @@ fun KalenderLiturgiScreen(
                     color = animPal.heroFill,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
                         .testTag("kalender_hero_card")
                 ) {
                     Column {
