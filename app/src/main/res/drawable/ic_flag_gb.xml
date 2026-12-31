@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="20dp"
+    android:viewportWidth="30"
+    android:viewportHeight="20">
+    <!-- 2:3 landscape UK Union Jack -->
+    <path android:fillColor="#012169" android:pathData="M0,0H30V20H0Z" />
+    <!-- White saltire -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.8" android:pathData="M0,0L30,20M30,0L0,20" />
+    <!-- Red saltire -->
+    <path android:strokeColor="#C8102E" android:strokeWidth="1.6" android:pathData="M0,0L30,20M30,0L0,20" />
+    <!-- White cross -->
+    <path android:fillColor="#FFFFFF" android:pathData="M12.2,0H17.8V20H12.2ZM0,7.2H30V12.8H0Z" />
+    <!-- Red cross -->
+    <path android:fillColor="#C8102E" android:pathData="M13.5,0H16.5V20H13.5ZM0,8.5H30V11.5H0Z" />
+    <!-- Subtle border -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#55888888"
+        android:strokeWidth="0.6"
+        android:pathData="M0.3,0.3H29.7V19.7H0.3Z" />
+</vector>

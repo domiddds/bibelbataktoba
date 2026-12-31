@@ -210,6 +210,8 @@ fun SanctuaryDrawerSheet(
     isAdmin: Boolean,
     previewAsReader: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleLatinIncludeIndonesian: (Boolean) -> Unit,
     onNavigate: (AppRoute) -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
@@ -229,34 +231,35 @@ fun SanctuaryDrawerSheet(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
-            // Top bar: Dark/Light theme switch attached to top of sidebar
+            // Top bar: Theme switch on top-left corner, Language dropdown on top-right corner
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Icon(
                         imageVector = if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                         contentDescription = if (darkTheme) "Mode Gelap" else "Mode Terang",
                         tint = extra.activeAccent,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (darkTheme) "Mode Gelap" else "Mode Terang",
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                    Switch(
+                        checked = darkTheme,
+                        onCheckedChange = onToggleDarkTheme,
+                        modifier = Modifier.testTag("drawer_theme_switch")
                     )
                 }
-                Switch(
-                    checked = darkTheme,
-                    onCheckedChange = onToggleDarkTheme,
-                    modifier = Modifier.testTag("drawer_theme_switch")
+                LanguageDropdownButton(
+                    selectedLanguage = language,
+                    latinIncludeIndonesian = latinIncludeIndonesian,
+                    onSelectLanguage = onSelectLanguage,
+                    onToggleLatinIncludeIndonesian = onToggleLatinIncludeIndonesian
                 )
             }
 
@@ -459,13 +462,6 @@ fun SanctuaryDrawerSheet(
                 icon = Icons.Rounded.Church
             )
             DrawerSubItem(
-                AppStrings.liturgicalColorsTitle(language),
-                Icons.Rounded.Palette,
-                currentRoute is AppRoute.ArtiWarnaLiturgi,
-                latinSubLabel = if (showIdSub) "Warna Liturgi" else null,
-                tag = "drawer_arti_warna"
-            ) { onNavigate(AppRoute.ArtiWarnaLiturgi) }
-            DrawerSubItem(
                 AppStrings.prayersTitle(language),
                 Icons.Rounded.VolunteerActivism,
                 currentRoute is AppRoute.KumpulanDoa,
@@ -507,6 +503,43 @@ fun SanctuaryDrawerSheet(
                 latinSubLabel = if (showIdSub) "Teks Misa" else null,
                 tag = "drawer_teks_misa"
             ) { onNavigate(AppRoute.WorshipGuide("TEKS_MISA")) }
+
+            DrawerSectionRule()
+
+            // Liturgi (Warna, Tahun, Siklus, Perayaan Orang Kudus) — placed before Buku Lagu
+            DrawerHeading(
+                title = AppStrings.headingLiturgy(language),
+                latinSubLabel = if (showIdSub) "Liturgi" else null,
+                icon = Icons.Rounded.Palette
+            )
+            DrawerSubItem(
+                AppStrings.liturgicalColorsTitle(language),
+                Icons.Rounded.Palette,
+                currentRoute is AppRoute.ArtiWarnaLiturgi && currentRoute.initialTab == "WARNA",
+                latinSubLabel = if (showIdSub) "Warna Liturgi" else null,
+                tag = "drawer_liturgi_warna"
+            ) { onNavigate(AppRoute.ArtiWarnaLiturgi("WARNA")) }
+            DrawerSubItem(
+                AppStrings.liturgicalYearTitle(language),
+                Icons.Rounded.EventRepeat,
+                currentRoute is AppRoute.ArtiWarnaLiturgi && currentRoute.initialTab == "TAHUN",
+                latinSubLabel = if (showIdSub) "Tahun Liturgi" else null,
+                tag = "drawer_liturgi_tahun"
+            ) { onNavigate(AppRoute.ArtiWarnaLiturgi("TAHUN")) }
+            DrawerSubItem(
+                AppStrings.liturgicalCycleTitle(language),
+                LiturgicalIcons.LiturgicalCycle,
+                currentRoute is AppRoute.ArtiWarnaLiturgi && currentRoute.initialTab == "SIKLUS",
+                latinSubLabel = if (showIdSub) "Siklus Liturgi" else null,
+                tag = "drawer_liturgi_siklus"
+            ) { onNavigate(AppRoute.ArtiWarnaLiturgi("SIKLUS")) }
+            DrawerSubItem(
+                AppStrings.saintsCelebrationTitle(language),
+                Icons.Rounded.AutoAwesome,
+                currentRoute is AppRoute.ArtiWarnaLiturgi && currentRoute.initialTab == "SANTO",
+                latinSubLabel = if (showIdSub) "Perayaan Orang Kudus" else null,
+                tag = "drawer_liturgi_santo"
+            ) { onNavigate(AppRoute.ArtiWarnaLiturgi("SANTO")) }
 
             DrawerSectionRule()
 

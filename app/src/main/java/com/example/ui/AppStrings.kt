@@ -8,8 +8,8 @@ import com.example.data.AppLanguage
  */
 object AppStrings {
     fun greeting(lang: AppLanguage): String = when (lang) {
-        AppLanguage.BATAK_TOBA -> "Horas & Dame,"
-        AppLanguage.ENGLISH -> "Grace and Peace,"
+        AppLanguage.BATAK_TOBA -> "Horas jala gabe,"
+        AppLanguage.ENGLISH -> "Blessings,"
         AppLanguage.LATIN -> "Pax Domini,"
         AppLanguage.INDONESIAN -> "Berkah Dalem,"
     }
@@ -147,11 +147,39 @@ object AppStrings {
         AppLanguage.INDONESIAN -> "Daftar Kitab Suci"
     }
 
+    fun headingLiturgy(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Liturgi"
+        AppLanguage.ENGLISH -> "Liturgy"
+        AppLanguage.LATIN -> "Liturgia"
+        AppLanguage.INDONESIAN -> "Liturgi"
+    }
+
     fun liturgicalColorsTitle(lang: AppLanguage): String = when (lang) {
         AppLanguage.BATAK_TOBA -> "Warna Liturgi"
         AppLanguage.ENGLISH -> "Liturgical Colors"
         AppLanguage.LATIN -> "Colores Liturgici"
         AppLanguage.INDONESIAN -> "Warna Liturgi"
+    }
+
+    fun liturgicalYearTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Taon Liturgi"
+        AppLanguage.ENGLISH -> "Liturgical Year"
+        AppLanguage.LATIN -> "Annus Liturgicus"
+        AppLanguage.INDONESIAN -> "Tahun Liturgi"
+    }
+
+    fun liturgicalCycleTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Siklus Liturgi"
+        AppLanguage.ENGLISH -> "Liturgical Cycle"
+        AppLanguage.LATIN -> "Cyclus Liturgicus"
+        AppLanguage.INDONESIAN -> "Siklus Liturgi"
+    }
+
+    fun saintsCelebrationTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Perayaan Orang Kudus"
+        AppLanguage.ENGLISH -> "Celebration of the Saints"
+        AppLanguage.LATIN -> "Celebratio Sanctorum"
+        AppLanguage.INDONESIAN -> "Perayaan Orang Kudus"
     }
 
     fun prayersTitle(lang: AppLanguage): String = when (lang) {

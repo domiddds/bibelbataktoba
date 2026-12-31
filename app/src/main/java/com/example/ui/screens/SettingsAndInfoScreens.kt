@@ -288,18 +288,6 @@ fun PengaturanScreen(
                 }
             }
 
-            // Sign Out
-            item {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (viewModel.isPreviewAdmin && !viewModel.isCloudAdmin) "Keluar dari Mode Pratinjau" else "Keluar dari Akun Google")
-                }
-            }
         }
     }
 }

@@ -1,8 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -104,8 +105,8 @@ fun KalenderLiturgiScreen(
     val cellsByKey by viewModel.cellsByKey.collectAsStateWithLifecycle()
 
     val todayInfo = remember { LiturgicalCalendarEngine.todayInfo() }
-    var viewYear by remember(selectedDay.year) { mutableIntStateOf(selectedDay.year) }
-    var viewMonth by remember(selectedDay.month) { mutableIntStateOf(selectedDay.month) }
+    var viewYear by remember { mutableIntStateOf(selectedDay.year) }
+    var viewMonth by remember { mutableIntStateOf(selectedDay.month) }
     var showMonthPicker by remember { mutableStateOf(false) }
     var activeReading by remember { mutableStateOf<KalenderReadingItem?>(null) }
 
@@ -127,13 +128,12 @@ fun KalenderLiturgiScreen(
         (1..daysInMonth).map { d -> LiturgicalCalendarEngine.infoFor(viewYear, viewMonth, d) }
     }
 
-    val initialIdx = remember(dateStrip) {
+    val initialIdx = remember {
         dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }.coerceAtLeast(0)
     }
     val stripState = rememberLazyListState(initialFirstVisibleItemIndex = initialIdx)
     val snapBehavior = rememberSnapFlingBehavior(lazyListState = stripState)
 
-    // Seamless center-snap detection: only commit selected date when scroll settles, avoiding glitches
     val centeredIndex by remember {
         derivedStateOf {
             val layoutInfo = stripState.layoutInfo
@@ -146,37 +146,45 @@ fun KalenderLiturgiScreen(
         }
     }
 
-    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var scrollGeneration by remember { mutableIntStateOf(0) }
+    var activeScrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val currentDateStrip by rememberUpdatedState(dateStrip)
+    val currentSelectedDay by rememberUpdatedState(selectedDay)
 
-    LaunchedEffect(stripState, dateStrip) {
+    // Only commit user-driven strip scrolls once fully settled and no programmatic animation is active
+    LaunchedEffect(stripState) {
         snapshotFlow { stripState.isScrollInProgress }
             .collect { scrolling ->
-                if (!scrolling && !isProgrammaticScroll) {
-                    val info = dateStrip.getOrNull(centeredIndex)
-                    if (info != null && info.dateKey != selectedDay.dateKey) {
+                if (!scrolling && activeScrollJob?.isActive != true) {
+                    val idx = centeredIndex
+                    val info = currentDateStrip.getOrNull(idx)
+                    if (info != null && info.dateKey != currentSelectedDay.dateKey) {
                         viewModel.selectCalendarDate(info.year, info.month, info.day)
                     }
                 }
             }
     }
 
-    fun scrollToCenter(index: Int) {
-        if (index !in dateStrip.indices) return
-        scope.launch {
-            isProgrammaticScroll = true
+    fun scrollToCenter(index: Int, animate: Boolean = true) {
+        if (index !in currentDateStrip.indices) return
+        activeScrollJob?.cancel()
+        val gen = ++scrollGeneration
+        activeScrollJob = scope.launch {
             try {
-                stripState.animateScrollToItem(index)
+                if (animate) stripState.animateScrollToItem(index)
+                else stripState.scrollToItem(index)
             } finally {
-                isProgrammaticScroll = false
+                if (scrollGeneration == gen) activeScrollJob = null
             }
         }
     }
 
     fun shiftDay(delta: Int) {
+        val cur = currentSelectedDay
         val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, selectedDay.year)
-            set(Calendar.MONTH, selectedDay.month - 1)
-            set(Calendar.DAY_OF_MONTH, selectedDay.day)
+            set(Calendar.YEAR, cur.year)
+            set(Calendar.MONTH, cur.month - 1)
+            set(Calendar.DAY_OF_MONTH, cur.day)
             add(Calendar.DAY_OF_MONTH, delta)
         }
         val ny = cal.get(Calendar.YEAR)
@@ -188,18 +196,13 @@ fun KalenderLiturgiScreen(
             viewYear = ny
             viewMonth = nm
         } else {
-            scrollToCenter((nd - 1).coerceIn(0, (daysInMonth - 1).coerceAtLeast(0)))
+            scrollToCenter((nd - 1).coerceIn(0, (daysInMonth - 1).coerceAtLeast(0)), animate = true)
         }
     }
 
     LaunchedEffect(viewYear, viewMonth) {
-        val idx = dateStrip.indexOfFirst { it.dateKey == selectedDay.dateKey }.coerceAtLeast(0)
-        isProgrammaticScroll = true
-        try {
-            stripState.scrollToItem(idx)
-        } finally {
-            isProgrammaticScroll = false
-        }
+        val idx = dateStrip.indexOfFirst { it.dateKey == currentSelectedDay.dateKey }.coerceAtLeast(0)
+        scrollToCenter(idx, animate = false)
     }
 
     val dayReading: DailyReadingEntity? = remember(allReadings, selectedDay.dateKey) {
@@ -420,23 +423,26 @@ fun KalenderLiturgiScreen(
             }
         }
 
-        // Dynamic Hero Liturgical Card with seamless swipe left/right + AnimatedContent crossfade
+        // Dynamic Hero Liturgical Card with seamless swipe left/right + glitch-free crossfade
         item {
             AnimatedContent(
                 targetState = selectedDay,
+                contentKey = { it.dateKey },
                 transitionSpec = {
                     val forward = targetState.dateKey >= initialState.dateKey
-                    (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { if (forward) it / 6 else -it / 6 })
-                        .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { if (forward) -it / 6 else it / 6 })
+                    (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { if (forward) it / 8 else -it / 8 })
+                        .togetherWith(fadeOut(tween(170)) + slideOutHorizontally(tween(190)) { if (forward) -it / 8 else it / 8 })
+                        .using(SizeTransform(clip = false))
                 },
                 label = "kalenderHeroTransition",
-                modifier = Modifier.pointerInput(selectedDay.dateKey) {
+                modifier = Modifier.pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragStart = { daySwipeAccum = 0f },
                         onHorizontalDrag = { _, dragAmount -> daySwipeAccum += dragAmount },
+                        onDragCancel = { daySwipeAccum = 0f },
                         onDragEnd = {
-                            if (daySwipeAccum < -80f) shiftDay(1)
-                            else if (daySwipeAccum > 80f) shiftDay(-1)
+                            if (daySwipeAccum < -75f) shiftDay(1)
+                            else if (daySwipeAccum > 75f) shiftDay(-1)
                             daySwipeAccum = 0f
                         }
                     )
@@ -891,44 +897,57 @@ private fun DateStripItem(
     isToday: Boolean,
     onClick: () -> Unit
 ) {
-    val width by animateDpAsState(targetValue = if (isSelected) 64.dp else 46.dp, animationSpec = spring(), label = "dateWidth")
-    val height by animateDpAsState(targetValue = if (isSelected) 86.dp else 66.dp, animationSpec = spring(), label = "dateHeight")
-    val radius by animateDpAsState(targetValue = if (isSelected) 20.dp else 14.dp, animationSpec = spring(), label = "dateRadius")
+    // Fixed outer slot width (64.dp) ensures neighbors never jitter during snap fling!
+    val innerWidth by animateDpAsState(targetValue = if (isSelected) 64.dp else 46.dp, animationSpec = tween(220), label = "dateWidth")
+    val innerHeight by animateDpAsState(targetValue = if (isSelected) 86.dp else 66.dp, animationSpec = tween(220), label = "dateHeight")
+    val radius by animateDpAsState(targetValue = if (isSelected) 20.dp else 14.dp, animationSpec = tween(220), label = "dateRadius")
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) liturgicalFill else Color.Transparent,
+        animationSpec = tween(240),
+        label = "dateBg"
+    )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-            .width(width)
-            .height(height)
-            .clip(RoundedCornerShape(radius))
-            .background(if (isSelected) liturgicalFill else Color.Transparent)
-            .then(
-                if (!isSelected && isToday) {
-                    Modifier.border(1.5.dp, todayBorderColor.copy(alpha = 0.65f), RoundedCornerShape(radius))
-                } else Modifier
-            )
+            .width(64.dp)
+            .height(90.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp)
     ) {
-        Text(
-            text = info.shortDayId,
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (isSelected) 11.5.sp else 10.sp,
-            color = if (isSelected) liturgicalInk.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(if (isSelected) 4.dp else 2.dp))
-        Text(
-            text = "${info.day}",
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (isSelected) 23.sp else 16.sp,
-            color = when {
-                isSelected -> liturgicalInk
-                isToday -> todayBorderColor
-                else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-            }
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .width(innerWidth)
+                .height(innerHeight)
+                .clip(RoundedCornerShape(radius))
+                .background(bgColor)
+                .then(
+                    if (!isSelected && isToday) {
+                        Modifier.border(1.5.dp, todayBorderColor.copy(alpha = 0.65f), RoundedCornerShape(radius))
+                    } else Modifier
+                )
+                .padding(vertical = 6.dp)
+        ) {
+            Text(
+                text = info.shortDayId,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (isSelected) 11.5.sp else 10.sp,
+                color = if (isSelected) liturgicalInk.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(if (isSelected) 4.dp else 2.dp))
+            Text(
+                text = "${info.day}",
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (isSelected) 23.sp else 16.sp,
+                color = when {
+                    isSelected -> liturgicalInk
+                    isToday -> todayBorderColor
+                    else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+                }
+            )
+        }
     }
 }

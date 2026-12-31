@@ -71,16 +71,41 @@ fun PerayaanIbadahHubScreen(
                 .fillMaxSize()
                 .nestedScroll(nestedScrollConnection),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 124.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                WorshipTile("Warna Liturgi", "Makna warna Hari Minggu & harian, Siklus A–B–C / I–II, Santo/Santa 1 Jan–31 Des", Icons.Rounded.Palette) {
-                    onNavigate(AppRoute.ArtiWarnaLiturgi)
+                Text(
+                    AppStrings.headingLiturgy(prefs.language),
+                    fontFamily = LoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = extra.activeAccent,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                )
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalColorsTitle(prefs.language), Icons.Rounded.Palette) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("WARNA"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalYearTitle(prefs.language), Icons.Rounded.EventRepeat) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("TAHUN"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalCycleTitle(prefs.language), LiturgicalIcons.LiturgicalCycle) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("SIKLUS"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.saintsCelebrationTitle(prefs.language), Icons.Rounded.AutoAwesome) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("SANTO"))
                 }
             }
             item {
                 Text(
-                    "Ibadah & Doa",
+                    AppStrings.navWorship(prefs.language),
                     fontFamily = LoraFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
@@ -89,38 +114,38 @@ fun PerayaanIbadahHubScreen(
                 )
             }
             item {
-                WorshipTile("Kumpulan Doa", if (day.isEasterSeason) "Regina Caeli, Bapa Kami & doa harian" else "Angelus, Bapa Kami & doa harian Batak Toba", Icons.Rounded.VolunteerActivism) {
+                WorshipTile(AppStrings.prayersTitle(prefs.language), Icons.Rounded.VolunteerActivism) {
                     onNavigate(AppRoute.KumpulanDoa)
                 }
             }
             item {
-                WorshipTile("Doa Rosario", "Peristiwa Gembira, Sedih, Mulia & Terang dengan penghitung", LiturgicalIcons.Rosary) {
+                WorshipTile(AppStrings.rosaryTitle(prefs.language), LiturgicalIcons.Rosary) {
                     onNavigate(AppRoute.DoaRosario)
                 }
             }
             item {
-                WorshipTile("Doa Novena", "Pelacak doa 9 hari dan renungan", Icons.Rounded.SelfImprovement) {
+                WorshipTile(AppStrings.novenaTitle(prefs.language), Icons.Rounded.SelfImprovement) {
                     onNavigate(AppRoute.DoaNovena)
                 }
             }
             item {
-                WorshipTile("Tata Perayaan Ekaristi", "Panduan langkah Misa lengkap dengan sikap tubuh", LiturgicalIcons.Eucharist) {
+                WorshipTile(AppStrings.eucharistTitle(prefs.language), LiturgicalIcons.Eucharist) {
                     onNavigate(AppRoute.WorshipGuide("EUKARISTI"))
                 }
             }
             item {
-                WorshipTile("Tata Perayaan Liturgi Sabda", "Panduan ibadah Sabda tanpa imam", LiturgicalIcons.LiturgyWord) {
+                WorshipTile(AppStrings.liturgyWordTitle(prefs.language), LiturgicalIcons.LiturgyWord) {
                     onNavigate(AppRoute.WorshipGuide("LITURGI_SABDA"))
                 }
             }
             item {
-                WorshipTile("Teks Misa", "Gloria, Sanctus, Agnus Dei dalam 4 bahasa", Icons.Rounded.Article) {
+                WorshipTile(AppStrings.massTextsTitle(prefs.language), Icons.Rounded.Article) {
                     onNavigate(AppRoute.WorshipGuide("TEKS_MISA"))
                 }
             }
             item {
                 Text(
-                    "Buku Lagu Liturgi",
+                    AppStrings.headingHymnal(prefs.language),
                     fontFamily = LoraFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
@@ -129,17 +154,17 @@ fun PerayaanIbadahHubScreen(
                 )
             }
             item {
-                WorshipTile("Puji Syukur", "Cari nomor lagu dan lirik Puji Syukur secara luring", LiturgicalIcons.PujiSyukur) {
+                WorshipTile("Puji Syukur", LiturgicalIcons.PujiSyukur) {
                     onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR"))
                 }
             }
             item {
-                WorshipTile("Madah Bakti", "Cari nomor lagu dan lirik Madah Bakti secara luring", LiturgicalIcons.MadahBakti) {
+                WorshipTile("Madah Bakti", LiturgicalIcons.MadahBakti) {
                     onNavigate(AppRoute.BukuLagu("MADAH_BAKTI"))
                 }
             }
             item {
-                WorshipTile("Buku Ende dohot Tangiang Katolik (BETK)", "Nyanyian dan doa liturgi Hata Batak Toba", LiturgicalIcons.Betk) {
+                WorshipTile("Buku Ende dohot Tangiang Katolik (BETK)", LiturgicalIcons.Betk) {
                     onNavigate(AppRoute.BukuLagu("BETK"))
                 }
             }
@@ -150,13 +175,12 @@ fun PerayaanIbadahHubScreen(
 @Composable
 private fun WorshipTile(
     title: String,
-    subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extra.border),
         modifier = Modifier
@@ -164,43 +188,34 @@ private fun WorshipTile(
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.Top
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(extra.activeAccent.copy(alpha = 0.14f))
             ) {
-                Icon(icon, contentDescription = title, tint = extra.activeAccent, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = title, tint = extra.activeAccent, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    maxLines = 3,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    fontFamily = InterFontFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                title,
+                fontFamily = LoraFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                maxLines = 3,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(top = 8.dp)
+            )
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
     }

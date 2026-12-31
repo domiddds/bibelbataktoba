@@ -19,7 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,14 +57,20 @@ import androidx.compose.ui.text.TextStyle
 import com.example.data.AppLanguage
 import com.example.ui.AppStrings
 
-private enum class ArtiWarnaTab(val label: String) {
-    WARNA("Warna"),
-    SIKLUS("Siklus A–B–C"),
-    SANTO("Celebration of the Saints")
+private enum class ArtiWarnaTab {
+    WARNA,
+    TAHUN,
+    SIKLUS,
+    SANTO;
+
+    companion object {
+        fun fromKey(key: String): ArtiWarnaTab = entries.firstOrNull { it.name.equals(key, ignoreCase = true) } ?: WARNA
+    }
 }
 
 @Composable
 fun ArtiWarnaLiturgiScreen(
+    initialTabKey: String = "WARNA",
     viewModel: MainViewModel,
     nestedScrollConnection: NestedScrollConnection,
     onOpenDrawer: () -> Unit,
@@ -71,7 +80,7 @@ fun ArtiWarnaLiturgiScreen(
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val customSaints by viewModel.saints.collectAsStateWithLifecycle()
 
-    var activeTab by remember { mutableStateOf(ArtiWarnaTab.WARNA) }
+    var activeTab by remember(initialTabKey) { mutableStateOf(ArtiWarnaTab.fromKey(initialTabKey)) }
     var selectedMonth by remember { mutableIntStateOf(0) } // 0 = all months
     var searchQuery by remember { mutableStateOf("") }
 
@@ -127,14 +136,27 @@ fun ArtiWarnaLiturgiScreen(
         monthStripState.animateScrollToItem(selectedMonth.coerceIn(0, 12))
     }
 
+    val tabTitle = when (activeTab) {
+        ArtiWarnaTab.WARNA -> AppStrings.liturgicalColorsTitle(prefs.language)
+        ArtiWarnaTab.TAHUN -> AppStrings.liturgicalYearTitle(prefs.language)
+        ArtiWarnaTab.SIKLUS -> AppStrings.liturgicalCycleTitle(prefs.language)
+        ArtiWarnaTab.SANTO -> AppStrings.saintsCelebrationTitle(prefs.language)
+    }
+    val tabTitleId = when (activeTab) {
+        ArtiWarnaTab.WARNA -> "Warna Liturgi"
+        ArtiWarnaTab.TAHUN -> "Tahun Liturgi"
+        ArtiWarnaTab.SIKLUS -> "Siklus Liturgi"
+        ArtiWarnaTab.SANTO -> "Perayaan Orang Kudus"
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenHeader(
-            title = AppStrings.liturgicalColorsTitle(prefs.language),
-            latinSubTitle = if (showIdSub) "Warna Liturgi" else null,
+            title = tabTitle,
+            latinSubTitle = if (showIdSub) tabTitleId else null,
             onMenuClick = onOpenDrawer
         )
 
-        // Section Tabs with soft left/right triangular scroll arrows
+        // Section Tabs with soft left/right triangular scroll arrows and consistent icons
         HorizontalScrollWithArrows(
             listState = topTabsState,
             modifier = Modifier.fillMaxWidth()
@@ -145,21 +167,31 @@ fun ArtiWarnaLiturgiScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(ArtiWarnaTab.entries) { tab ->
+                    val label = when (tab) {
+                        ArtiWarnaTab.WARNA -> AppStrings.liturgicalColorsTitle(prefs.language)
+                        ArtiWarnaTab.TAHUN -> AppStrings.liturgicalYearTitle(prefs.language)
+                        ArtiWarnaTab.SIKLUS -> AppStrings.liturgicalCycleTitle(prefs.language)
+                        ArtiWarnaTab.SANTO -> AppStrings.saintsCelebrationTitle(prefs.language)
+                    }
+                    val icon = when (tab) {
+                        ArtiWarnaTab.WARNA -> Icons.Rounded.Palette
+                        ArtiWarnaTab.TAHUN -> Icons.Rounded.EventRepeat
+                        ArtiWarnaTab.SIKLUS -> LiturgicalIcons.LiturgicalCycle
+                        ArtiWarnaTab.SANTO -> Icons.Rounded.AutoAwesome
+                    }
                     FilterChip(
                         selected = activeTab == tab,
                         onClick = { activeTab = tab },
-                        leadingIcon = if (tab == ArtiWarnaTab.SIKLUS) {
-                            {
-                                Icon(
-                                    imageVector = LiturgicalIcons.LiturgicalCycle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else null,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         label = {
                             Text(
-                                tab.label,
+                                label,
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.5.sp
@@ -254,7 +286,9 @@ fun ArtiWarnaLiturgiScreen(
                             }
                         }
                     }
+                }
 
+                ArtiWarnaTab.TAHUN -> {
                     item {
                         Text(
                             "Masa-Masa dalam Tahun Liturgi",
@@ -262,7 +296,15 @@ fun ArtiWarnaLiturgiScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
                             color = extra.activeAccent,
-                            modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            "Tahun liturgi dimulai pada Hari Minggu Adven I (akhir November / awal Desember), bukan 1 Januari.",
+                            fontFamily = InterFontFamily,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                         )
                     }
                     items(CalendariumRomanumData.seasonGuides, key = { it.season }) { season ->

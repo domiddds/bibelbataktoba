@@ -30,29 +30,23 @@ import com.example.ui.theme.LocalSanctuaryColors
 fun FlagBadge(
     lang: AppLanguage,
     modifier: Modifier = Modifier,
-    width: Dp = 22.dp,
-    height: Dp = 15.dp
+    width: Dp = 24.dp,
+    height: Dp = 16.dp
 ) {
-    if (lang == AppLanguage.BATAK_TOBA) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_flag_bt),
-            contentDescription = "Bendera Batak Toba",
-            contentScale = ContentScale.FillBounds,
-            modifier = modifier
-                .size(width = width, height = height)
-                .clip(RoundedCornerShape(2.dp))
-        )
-    } else {
-        val emoji = when (lang) {
-            AppLanguage.ENGLISH -> "\uD83C\uDDEC\uD83C\uDDE7" // UK
-            AppLanguage.INDONESIAN -> "\uD83C\uDDEE\uD83C\uDDE9" // ID
-            AppLanguage.LATIN -> "\uD83C\uDDFB\uD83C\uDDE6" // VA
-            else -> ""
-        }
-        Box(contentAlignment = Alignment.Center, modifier = modifier.widthIn(min = width)) {
-            Text(text = emoji, fontSize = 15.sp, lineHeight = 16.sp)
-        }
+    val flagRes = when (lang) {
+        AppLanguage.ENGLISH -> R.drawable.ic_flag_gb
+        AppLanguage.INDONESIAN -> R.drawable.ic_flag_id
+        AppLanguage.LATIN -> R.drawable.ic_flag_va
+        AppLanguage.BATAK_TOBA -> R.drawable.ic_flag_bt
     }
+    Image(
+        painter = painterResource(id = flagRes),
+        contentDescription = "Bendera ${lang.displayName}",
+        contentScale = ContentScale.FillBounds,
+        modifier = modifier
+            .size(width = width, height = height)
+            .clip(RoundedCornerShape(2.dp))
+    )
 }
 
 /**

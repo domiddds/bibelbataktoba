@@ -14,7 +14,7 @@ sealed interface AppRoute {
 
     // Drawer: Kalender Liturgi
     data object KalenderLiturgi : AppRoute
-    data object ArtiWarnaLiturgi : AppRoute
+    data class ArtiWarnaLiturgi(val initialTab: String = "WARNA") : AppRoute // WARNA, TAHUN, SIKLUS, SANTO
 
     // Drawer: Ibadat sub-screens
     data object KumpulanDoa : AppRoute

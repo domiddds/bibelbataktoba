@@ -46,7 +46,6 @@ import com.example.ui.AppRoute
 import com.example.ui.AppStrings
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import com.example.ui.components.LanguageDropdownButton
 import com.example.ui.components.LiturgicalIcons
 import com.example.ui.components.shareText
 import com.example.ui.theme.InterFontFamily
@@ -105,113 +104,97 @@ fun BerandaScreen(
     val customDayPhoto = mediaByKey["day:${liturgicalDay.dateKey}"].orEmpty()
     val bannerPhoto = mediaByKey["home:hero"].orEmpty()
 
-    var dragAccum by remember { mutableFloatStateOf(0f) }
-
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(nestedScrollConnection)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccum = 0f },
-                    onHorizontalDrag = { _, dragAmount ->
-                        dragAccum += dragAmount
-                    },
-                    onDragEnd = {
-                        if (dragAccum < -110f) {
-                            onOpenDrawer()
-                        }
-                        dragAccum = 0f
-                    }
+            .windowInsetsPadding(WindowInsets.statusBars)
+    ) {
+        // 1. Fixed Top Header aligned identically with SubScreenHeader: [Menu] [Avatar] [Greeting + Name]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .padding(start = 6.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier.testTag("beranda_menu_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = "Buka Menu",
+                    tint = MaterialTheme.colorScheme.onBackground
                 )
             }
-            .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        // 1. Top Header: [Menu] [Profile Avatar] [Greeting + Name] ........ [Language Dropdown]
-        item {
-            Row(
+            Spacer(Modifier.width(2.dp))
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, extra.activeAccent, CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { onNavigate(AppRoute.Profile) }
+                    .testTag("beranda_avatar_menu")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.offset(x = (-12).dp).testTag("beranda_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Buka Menu",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    // Circular avatar next to menu, before greeting — opens Profile screen
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .offset(x = (-8).dp)
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, extra.activeAccent, CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onNavigate(AppRoute.Profile) }
-                            .testTag("beranda_avatar_menu")
-                    ) {
-                        if (profilePhotoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = profilePhotoUrl,
-                                contentDescription = "Buka profil",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text(
-                                text = initials.ifBlank { "BK" },
-                                fontFamily = LoraFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = extra.activeAccent
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f).offset(x = (-2).dp)) {
-                        Text(
-                            text = greeting,
-                            fontFamily = InterFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = displayName,
-                            fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            lineHeight = 21.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = extra.activeAccent
-                        )
-                    }
+                if (profilePhotoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = profilePhotoUrl,
+                        contentDescription = "Buka profil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = initials.ifBlank { "BK" },
+                        fontFamily = LoraFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = extra.activeAccent
+                    )
                 }
-                Spacer(Modifier.width(6.dp))
-                LanguageDropdownButton(
-                    selectedLanguage = language,
-                    latinIncludeIndonesian = latinIncludeIndonesian,
-                    onSelectLanguage = onLanguageChange,
-                    onToggleLatinIncludeIndonesian = onToggleLatinIncludeIndonesian
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                Text(
+                    text = greeting,
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.5.sp,
+                        lineHeight = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = displayName,
+                    style = TextStyle(
+                        fontFamily = LoraFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        lineHeight = 20.sp,
+                        color = extra.activeAccent,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConnection),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
 
         // 2. Hero Liturgical Calendar Card filled directly with daily liturgical color
         item {
@@ -350,7 +333,11 @@ fun BerandaScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = extra.liturgical.heroInk.copy(alpha = 0.08f),
-                        modifier = Modifier.fillMaxWidth().testTag("beranda_roman_celebration_row")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onNavigate(AppRoute.ArtiWarnaLiturgi("SANTO")) }
+                            .testTag("beranda_roman_celebration_row")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -689,6 +676,7 @@ fun BerandaScreen(
                 }
             }
         }
+    }
     }
 
 

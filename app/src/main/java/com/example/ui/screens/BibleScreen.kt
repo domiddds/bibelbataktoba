@@ -438,8 +438,8 @@ fun BibleScreen(
                         border = BorderStroke(1.dp, extra.border),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .height(40.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .height(36.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -709,7 +709,7 @@ private fun BookRowCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontFamily = LoraFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text("$badge · $metaLine", fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(metaLine, fontFamily = InterFontFamily, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }

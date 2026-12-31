@@ -240,6 +240,8 @@ private fun AuthenticatedAppShell(
                     isAdmin = viewModel.isActualAdmin,
                     previewAsReader = prefs.previewAsReader,
                     onToggleDarkTheme = viewModel::setDarkTheme,
+                    onSelectLanguage = viewModel::setLanguage,
+                    onToggleLatinIncludeIndonesian = viewModel::setLatinIncludeIndonesian,
                     onNavigate = ::navigateTo
                 )
             }
@@ -308,6 +310,7 @@ private fun AuthenticatedAppShell(
                             )
 
                             is AppRoute.ArtiWarnaLiturgi -> ArtiWarnaLiturgiScreen(
+                                initialTabKey = route.initialTab,
                                 viewModel = viewModel,
                                 nestedScrollConnection = nestedScrollConnection,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
