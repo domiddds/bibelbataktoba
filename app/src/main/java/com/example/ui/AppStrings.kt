@@ -252,6 +252,44 @@ object AppStrings {
         AppLanguage.INDONESIAN -> "Persembahan Kasih"
     }
 
+    fun headingCatholicChurchId(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Huria Katolik di Indonesia"
+        AppLanguage.ENGLISH -> "Catholic Church in Indonesia"
+        AppLanguage.LATIN -> "Ecclesia Catholica in Indonesia"
+        AppLanguage.INDONESIAN -> "Gereja Katolik di Indonesia"
+    }
+
+    fun kwiTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ENGLISH -> "Bishops' Conference of Indonesia (KWI)"
+        AppLanguage.LATIN -> "Conferentia Episcoporum Indonesiae (KWI)"
+        else -> "Konferensi Wali Gereja Indonesia"
+    }
+
+    fun keuskupanTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BATAK_TOBA -> "Keuskupan di Indonesia"
+        AppLanguage.ENGLISH -> "Dioceses in Indonesia"
+        AppLanguage.LATIN -> "Dioeceses in Indonesia"
+        AppLanguage.INDONESIAN -> "Keuskupan di Indonesia"
+    }
+
+    fun kongregasiTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ENGLISH -> "Congregations and Religious Orders"
+        AppLanguage.LATIN -> "Congregationes et Ordines Religiosi"
+        else -> "Kongregasi dan Persaudaraan Biara"
+    }
+
+    fun karyaTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ENGLISH -> "Education, Social and Health Works"
+        AppLanguage.LATIN -> "Opera Educationis, Socialia et Sanitatis"
+        else -> "Karya Pendidikan, Sosial dan Kesehatan"
+    }
+
+    fun awamTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ENGLISH -> "Laity and Organizations"
+        AppLanguage.LATIN -> "Laici et Consociationes"
+        else -> "Kaum Awam dan Organisasi"
+    }
+
     fun magisteriumCategoryTitle(category: String?, lang: AppLanguage): String = when (category?.uppercase()) {
         "DOCTRINE" -> if (lang == AppLanguage.LATIN) "Doctrina" else "Doctrine"
         "DOGMA" -> "Dogma"

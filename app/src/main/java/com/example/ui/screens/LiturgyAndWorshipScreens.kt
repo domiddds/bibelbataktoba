@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,18 +21,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.AppLanguage
 import com.example.data.LiturgicalCalendarEngine
 import com.example.data.pickLocalized
@@ -73,36 +78,7 @@ fun PerayaanIbadahHubScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                Text(
-                    AppStrings.headingLiturgy(prefs.language),
-                    fontFamily = LoraFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = extra.activeAccent,
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                )
-            }
-            item {
-                WorshipTile(AppStrings.liturgicalColorsTitle(prefs.language), Icons.Rounded.Palette) {
-                    onNavigate(AppRoute.ArtiWarnaLiturgi("WARNA"))
-                }
-            }
-            item {
-                WorshipTile(AppStrings.liturgicalYearTitle(prefs.language), Icons.Rounded.EventRepeat) {
-                    onNavigate(AppRoute.ArtiWarnaLiturgi("TAHUN"))
-                }
-            }
-            item {
-                WorshipTile(AppStrings.liturgicalCycleTitle(prefs.language), LiturgicalIcons.LiturgicalCycle) {
-                    onNavigate(AppRoute.ArtiWarnaLiturgi("SIKLUS"))
-                }
-            }
-            item {
-                WorshipTile(AppStrings.saintsCelebrationTitle(prefs.language), Icons.Rounded.AutoAwesome) {
-                    onNavigate(AppRoute.ArtiWarnaLiturgi("SANTO"))
-                }
-            }
+            // 1. Ibadah
             item {
                 Text(
                     AppStrings.navWorship(prefs.language),
@@ -110,7 +86,7 @@ fun PerayaanIbadahHubScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = extra.activeAccent,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                 )
             }
             item {
@@ -143,6 +119,8 @@ fun PerayaanIbadahHubScreen(
                     onNavigate(AppRoute.WorshipGuide("TEKS_MISA"))
                 }
             }
+
+            // 2. Buku Lagu
             item {
                 Text(
                     AppStrings.headingHymnal(prefs.language),
@@ -150,7 +128,7 @@ fun PerayaanIbadahHubScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = extra.activeAccent,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp)
                 )
             }
             item {
@@ -168,6 +146,90 @@ fun PerayaanIbadahHubScreen(
                     onNavigate(AppRoute.BukuLagu("BETK"))
                 }
             }
+
+            // 3. Liturgi (below Buku Lagu, matching sidebar)
+            item {
+                Text(
+                    AppStrings.headingLiturgy(prefs.language),
+                    fontFamily = LoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = extra.activeAccent,
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp)
+                )
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalColorsTitle(prefs.language), Icons.Rounded.Palette) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("WARNA"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalYearTitle(prefs.language), Icons.Rounded.EventRepeat) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("TAHUN"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.liturgicalCycleTitle(prefs.language), LiturgicalIcons.LiturgicalCycle) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("SIKLUS"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.saintsCelebrationTitle(prefs.language), Icons.Rounded.AutoAwesome) {
+                    onNavigate(AppRoute.ArtiWarnaLiturgi("SANTO"))
+                }
+            }
+
+            // 4. Gereja Katolik di Indonesia (Heading 1 with Corpus Christi cross icon)
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp, start = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = LiturgicalIcons.CrucifixCorpus,
+                        contentDescription = AppStrings.headingCatholicChurchId(prefs.language),
+                        tint = extra.activeAccent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        AppStrings.headingCatholicChurchId(prefs.language),
+                        fontFamily = LoraFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = extra.activeAccent
+                    )
+                }
+            }
+            item {
+                WorshipTile(
+                    title = AppStrings.kwiTitle(prefs.language),
+                    icon = Icons.Rounded.AccountBalance,
+                    iconRes = R.drawable.ic_logo_kwi
+                ) {
+                    onNavigate(AppRoute.GerejaIndonesia("KWI"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.keuskupanTitle(prefs.language), Icons.Rounded.AccountBalance) {
+                    onNavigate(AppRoute.GerejaIndonesia("KEUSKUPAN"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.kongregasiTitle(prefs.language), Icons.Rounded.Diversity3) {
+                    onNavigate(AppRoute.GerejaIndonesia("KONGREGASI"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.karyaTitle(prefs.language), Icons.Rounded.VolunteerActivism) {
+                    onNavigate(AppRoute.GerejaIndonesia("KARYA"))
+                }
+            }
+            item {
+                WorshipTile(AppStrings.awamTitle(prefs.language), Icons.Rounded.Groups) {
+                    onNavigate(AppRoute.GerejaIndonesia("AWAM"))
+                }
+            }
         }
     }
 }
@@ -176,6 +238,7 @@ fun PerayaanIbadahHubScreen(
 private fun WorshipTile(
     title: String,
     icon: ImageVector,
+    @DrawableRes iconRes: Int? = null,
     onClick: () -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
@@ -198,7 +261,17 @@ private fun WorshipTile(
                     .clip(RoundedCornerShape(12.dp))
                     .background(extra.activeAccent.copy(alpha = 0.14f))
             ) {
-                Icon(icon, contentDescription = title, tint = extra.activeAccent, modifier = Modifier.size(21.dp))
+                if (iconRes != null) {
+                    Image(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = title,
+                        colorFilter = ColorFilter.tint(extra.activeAccent),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Icon(icon, contentDescription = title, tint = extra.activeAccent, modifier = Modifier.size(21.dp))
+                }
             }
             Spacer(Modifier.width(14.dp))
             Text(

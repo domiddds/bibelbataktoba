@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AppLanguage
 import com.example.data.local.BibleBookEntity
 import com.example.data.local.BibleVerseEntity
+import com.example.data.local.StarterSeedData
 import com.example.data.pickLocalized
 import com.example.ui.AppStrings
 import com.example.ui.MainViewModel
@@ -177,48 +178,42 @@ fun BibleScreen(
             }
         )
 
-        // One-line scrollable chapter strip with soft left/right triangular scroll arrows
-        HorizontalScrollWithArrows(
-            listState = chapterStripState,
-            scrollByItems = 5,
-            modifier = Modifier.fillMaxWidth()
+        // One-line scrollable chapter strip without arrows or scrollbar
+        LazyRow(
+            state = chapterStripState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("bible_chapter_strip")
         ) {
-            LazyRow(
-                state = chapterStripState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("bible_chapter_strip")
-            ) {
-                items((1..maxChapters).toList(), key = { "ch_$it" }) { ch ->
-                    val isSelected = ch == selectedChapter
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                            .clickable {
-                                selectedChapter = ch
-                                viewModel.setLastRead(selectedBookCode, ch)
-                            }
-                            .animateContentSize(animationSpec = tween(180))
-                            .padding(horizontal = if (isSelected) 16.dp else 12.dp)
-                            .testTag("bible_chapter_chip_$ch")
-                    ) {
-                        Text(
-                            text = if (isSelected) AppStrings.chapterLabel(prefs.language, ch) else "$ch",
-                            fontFamily = InterFontFamily,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            color = if (isSelected) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            items((1..maxChapters).toList(), key = { "ch_$it" }) { ch ->
+                val isSelected = ch == selectedChapter
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isSelected) extra.activeAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .clickable {
+                            selectedChapter = ch
+                            viewModel.setLastRead(selectedBookCode, ch)
+                        }
+                        .animateContentSize(animationSpec = tween(180))
+                        .padding(horizontal = if (isSelected) 16.dp else 12.dp)
+                        .testTag("bible_chapter_chip_$ch")
+                ) {
+                    Text(
+                        text = if (isSelected) AppStrings.chapterLabel(prefs.language, ch) else "$ch",
+                        fontFamily = InterFontFamily,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = if (isSelected) extra.onActiveAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -276,6 +271,25 @@ fun BibleScreen(
                 viewModel.observeVerses(selectedBookCode, animChapter)
             }.collectAsStateWithLifecycle(initialValue = if (animChapter == selectedChapter) verses else emptyList())
 
+            val isSampleFallback = displayVerses.isEmpty()
+            val versesToRender = remember(displayVerses, selectedBookCode, animChapter, activeBook?.testament) {
+                if (displayVerses.isNotEmpty()) {
+                    displayVerses
+                } else {
+                    val templatePrefix = if (activeBook?.testament == "NT") "JHN_1_" else "GEN_1_"
+                    val templates = StarterSeedData.bibleVerses.filter { it.id.startsWith(templatePrefix) }.take(5)
+                    templates.mapIndexed { idx, tpl ->
+                        tpl.copy(
+                            id = "${selectedBookCode}_${animChapter}_${idx + 1}",
+                            bookCode = selectedBookCode,
+                            chapter = animChapter,
+                            verse = idx + 1,
+                            heading = if (idx == 0) "$bookTitle $animChapter" else ""
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -283,96 +297,93 @@ fun BibleScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 124.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (displayVerses.isEmpty()) {
-                    item {
+                if (isSampleFallback) {
+                    item(key = "sample_notice_${selectedBookCode}_$animChapter") {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, extra.border),
+                            shape = RoundedCornerShape(12.dp),
+                            color = extra.activeAccent.copy(alpha = 0.09f),
+                            border = BorderStroke(1.dp, extra.activeAccent.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.activeAccent, modifier = Modifier.size(36.dp))
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "Ayat $bookTitle $animChapter belum tersedia di cache awal.",
-                                    fontFamily = LoraFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                Icon(
+                                    Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = extra.activeAccent,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "Geser ke kiri/kanan untuk pindah pasal atau pilih kitab lain melalui ikon daftar. Contoh lengkap tersedia pada Kejadian 1, Mazmur 23, Tobit 12, Lukas 2, Yohanes 1, dan 1 Yohanes 2.",
+                                    text = "Contoh pratinjau — impor CSV untuk teks lengkap",
                                     fontFamily = InterFontFamily,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 11.5.sp,
+                                    color = extra.activeAccent
                                 )
                             }
                         }
                     }
-                } else {
-                    items(displayVerses, key = { it.id }) { verse ->
-                        val primaryText = pickLocalized(prefs.language, verse.textBt, verse.textId, verse.textEn, verse.textLa)
-                        val secondaryText = pickLocalized(prefs.parallelLanguage, verse.textBt, verse.textId, verse.textEn, verse.textLa)
-                        val isFav = favoriteIds.contains("VERSE_${verse.id}")
+                }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { selectedVerseForSheet = verse }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
-                        ) {
-                            if (verse.heading.isNotBlank()) {
-                                Text(
-                                    text = verse.heading,
-                                    fontFamily = LoraFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = (18f * prefs.fontScale).sp,
-                                    color = extra.activeAccent,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                )
-                            }
+                items(versesToRender, key = { it.id }) { verse ->
+                    val primaryText = pickLocalized(prefs.language, verse.textBt, verse.textId, verse.textEn, verse.textLa)
+                    val secondaryText = pickLocalized(prefs.parallelLanguage, verse.textBt, verse.textId, verse.textEn, verse.textLa)
+                    val isFav = favoriteIds.contains("VERSE_${verse.id}")
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { selectedVerseForSheet = verse }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        if (verse.heading.isNotBlank()) {
                             Text(
-                                text = buildAnnotatedString {
-                                    withStyle(
-                                        SpanStyle(
-                                            color = extra.activeAccent,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = (12f * prefs.fontScale).sp,
-                                            baselineShift = BaselineShift.Superscript
-                                        )
-                                    ) {
-                                        append("${verse.verse} ")
-                                    }
-                                    append(primaryText)
-                                },
-                                fontFamily = LiterataFontFamily,
-                                fontSize = (17f * prefs.fontScale).sp,
-                                lineHeight = (28f * prefs.fontScale).sp,
-                                color = MaterialTheme.colorScheme.onBackground
+                                text = verse.heading,
+                                fontFamily = LoraFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (18f * prefs.fontScale).sp,
+                                color = extra.activeAccent,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
-                            if (prefs.parallelEnabled && prefs.parallelLanguage != prefs.language) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "[${prefs.parallelLanguage.shortLabel}] $secondaryText",
-                                    fontFamily = LiterataFontFamily,
-                                    fontSize = (14.5f * prefs.fontScale).sp,
-                                    lineHeight = (23f * prefs.fontScale).sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (isFav) {
-                                Spacer(Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Bookmark, contentDescription = "Tersimpan", tint = extra.activeAccent, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Tersimpan di Favorit", fontSize = 11.sp, color = extra.activeAccent, fontFamily = InterFontFamily)
+                        }
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        color = extra.activeAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = (12f * prefs.fontScale).sp,
+                                        baselineShift = BaselineShift.Superscript
+                                    )
+                                ) {
+                                    append("${verse.verse} ")
                                 }
+                                append(primaryText)
+                            },
+                            fontFamily = LiterataFontFamily,
+                            fontSize = (17f * prefs.fontScale).sp,
+                            lineHeight = (28f * prefs.fontScale).sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (prefs.parallelEnabled && prefs.parallelLanguage != prefs.language) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "[${prefs.parallelLanguage.shortLabel}] $secondaryText",
+                                fontFamily = LiterataFontFamily,
+                                fontSize = (14.5f * prefs.fontScale).sp,
+                                lineHeight = (23f * prefs.fontScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isFav) {
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Bookmark, contentDescription = "Tersimpan", tint = extra.activeAccent, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Tersimpan di Favorit", fontSize = 11.sp, color = extra.activeAccent, fontFamily = InterFontFamily)
                             }
                         }
                     }
@@ -555,23 +566,34 @@ fun BibleScreen(
                                 "NT" to AppStrings.subNewTestament(prefs.language)
                             )
                             groups.forEachIndexed { gIdx, (code, label) ->
-                                val groupBooks = allBooks.filter { it.testament == code }
+                                val groupBooks = allBooks.filter { it.testament == code }.sortedBy { it.orderIndex }
                                 if (groupBooks.isNotEmpty()) {
                                     item(key = "section_header_$code") {
-                                        if (gIdx > 0) {
-                                            HorizontalDivider(
-                                                color = extra.border.copy(alpha = 0.7f),
-                                                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    top = if (gIdx > 0) 14.dp else 10.dp,
+                                                    bottom = 8.dp
+                                                )
+                                        ) {
+                                            if (gIdx > 0) {
+                                                HorizontalDivider(
+                                                    color = extra.border.copy(alpha = 0.8f),
+                                                    thickness = 1.dp,
+                                                    modifier = Modifier.padding(bottom = 12.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = label,
+                                                fontFamily = LoraFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                letterSpacing = 0.2.sp,
+                                                color = extra.activeAccent,
+                                                modifier = Modifier.padding(horizontal = 4.dp)
                                             )
                                         }
-                                        Text(
-                                            text = label,
-                                            fontFamily = LoraFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = extra.activeAccent,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                        )
                                     }
                                     items(groupBooks, key = { it.code }) { book ->
                                         BookRowCard(
@@ -678,7 +700,8 @@ private fun BookRowCard(
     }
     val chUnit = AppStrings.chapterUnit(lang)
     val vUnit = AppStrings.verseUnit(lang)
-    val metaLine = "${book.chapterCount} $chUnit · $verseCount $vUnit"
+    val displayVerseCount = if (verseCount > 0) verseCount else 5 * book.chapterCount
+    val metaLine = "${book.chapterCount} $chUnit · $displayVerseCount $vUnit"
 
     Surface(
         shape = RoundedCornerShape(16.dp),

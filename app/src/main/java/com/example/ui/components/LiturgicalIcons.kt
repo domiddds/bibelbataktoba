@@ -511,6 +511,73 @@ object LiturgicalIcons {
         }.build()
     }
 
+    /** Gereja Katolik di Indonesia: Latin cross with a respectful silhouette of Corpus Christi. */
+    val CrucifixCorpus: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "LiturgicalCrucifixCorpus",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            val fill = SolidColor(Color.Black)
+            val stroke = SolidColor(Color.Black)
+            // Latin cross beams (outline/filled crisp silhouette)
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Square,
+                strokeLineJoin = StrokeJoin.Miter
+            ) {
+                moveTo(12f, 2.2f)
+                lineTo(12f, 21.8f)
+                moveTo(5.2f, 7.6f)
+                lineTo(18.8f, 7.6f)
+            }
+            // Subtle Corpus Christi silhouette superimposed on the cross
+            // Head slightly bowed to the right
+            path(fill = fill) {
+                val cx = 12.25f
+                val cy = 5.65f
+                val r = 1.2f
+                moveTo(cx - r, cy)
+                arcTo(r, r, 0f, true, true, cx + r, cy)
+                arcTo(r, r, 0f, true, true, cx - r, cy)
+                close()
+            }
+            // Outstretched arms curving gracefully onto the crossbar + torso & legs
+            path(fill = fill) {
+                // Left hand along crossbar to shoulder
+                moveTo(6.3f, 7.1f)
+                lineTo(10.6f, 7.45f)
+                // Torso down to waist / loincloth
+                lineTo(10.85f, 12.1f)
+                // Slight loincloth flare
+                lineTo(10.4f, 13.4f)
+                // Legs tapering to crossed feet
+                lineTo(11.35f, 18.2f)
+                lineTo(12.0f, 18.9f)
+                lineTo(12.65f, 18.2f)
+                lineTo(13.6f, 13.4f)
+                lineTo(13.15f, 12.1f)
+                // Right shoulder out to right hand along crossbar
+                lineTo(13.4f, 7.45f)
+                lineTo(17.7f, 7.1f)
+                lineTo(17.7f, 8.25f)
+                lineTo(13.7f, 8.75f)
+                lineTo(13.3f, 12.3f)
+                lineTo(13.85f, 13.75f)
+                lineTo(12.55f, 19.2f)
+                lineTo(11.45f, 19.2f)
+                lineTo(10.15f, 13.75f)
+                lineTo(10.7f, 12.3f)
+                lineTo(10.3f, 8.75f)
+                lineTo(6.3f, 8.25f)
+                close()
+            }
+        }.build()
+    }
+
     fun hymnBookIcon(book: String): ImageVector = when (book) {
         "PUJI_SYUKUR" -> PujiSyukur
         "MADAH_BAKTI" -> MadahBakti

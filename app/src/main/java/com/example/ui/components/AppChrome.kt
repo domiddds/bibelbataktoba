@@ -9,7 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,16 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.AppLanguage
 import com.example.data.LiturgicalDayInfo
 import com.example.ui.AppRoute
@@ -506,7 +511,34 @@ fun SanctuaryDrawerSheet(
 
             DrawerSectionRule()
 
-            // Liturgi (Warna, Tahun, Siklus, Perayaan Orang Kudus) — placed before Buku Lagu
+            // Buku Lagu (above Liturgi to match Ibadah footer tab)
+            DrawerHeading(
+                title = AppStrings.headingHymnal(language),
+                latinSubLabel = if (showIdSub) "Buku Lagu" else null,
+                icon = Icons.Rounded.LibraryMusic
+            )
+            DrawerSubItem(
+                "Puji Syukur",
+                LiturgicalIcons.PujiSyukur,
+                currentRoute is AppRoute.BukuLagu && currentRoute.book == "PUJI_SYUKUR",
+                tag = "drawer_ps"
+            ) { onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR")) }
+            DrawerSubItem(
+                "Madah Bakti",
+                LiturgicalIcons.MadahBakti,
+                currentRoute is AppRoute.BukuLagu && currentRoute.book == "MADAH_BAKTI",
+                tag = "drawer_mb"
+            ) { onNavigate(AppRoute.BukuLagu("MADAH_BAKTI")) }
+            DrawerSubItem(
+                "Buku Ende dohot Tangiang Katolik (BETK)",
+                LiturgicalIcons.Betk,
+                currentRoute is AppRoute.BukuLagu && currentRoute.book == "BETK",
+                tag = "drawer_betk"
+            ) { onNavigate(AppRoute.BukuLagu("BETK")) }
+
+            DrawerSectionRule()
+
+            // Liturgi (Warna, Tahun, Siklus, Perayaan Orang Kudus) — below Buku Lagu
             DrawerHeading(
                 title = AppStrings.headingLiturgy(language),
                 latinSubLabel = if (showIdSub) "Liturgi" else null,
@@ -543,30 +575,48 @@ fun SanctuaryDrawerSheet(
 
             DrawerSectionRule()
 
-            // Buku Lagu
+            // Gereja Katolik di Indonesia (after Liturgi, before Pengumuman)
             DrawerHeading(
-                title = AppStrings.headingHymnal(language),
-                latinSubLabel = if (showIdSub) "Buku Lagu" else null,
-                icon = Icons.Rounded.LibraryMusic
+                title = AppStrings.headingCatholicChurchId(language),
+                latinSubLabel = if (showIdSub) "Gereja Katolik di Indonesia" else null,
+                icon = LiturgicalIcons.CrucifixCorpus
             )
             DrawerSubItem(
-                "Puji Syukur",
-                LiturgicalIcons.PujiSyukur,
-                currentRoute is AppRoute.BukuLagu && currentRoute.book == "PUJI_SYUKUR",
-                tag = "drawer_ps"
-            ) { onNavigate(AppRoute.BukuLagu("PUJI_SYUKUR")) }
+                label = AppStrings.kwiTitle(language),
+                icon = Icons.Rounded.AccountBalance,
+                iconRes = R.drawable.ic_logo_kwi,
+                selected = currentRoute is AppRoute.GerejaIndonesia && currentRoute.initialTab == "KWI",
+                latinSubLabel = if (showIdSub) "Konferensi Wali Gereja Indonesia" else null,
+                tag = "drawer_gcid_kwi"
+            ) { onNavigate(AppRoute.GerejaIndonesia("KWI")) }
             DrawerSubItem(
-                "Madah Bakti",
-                LiturgicalIcons.MadahBakti,
-                currentRoute is AppRoute.BukuLagu && currentRoute.book == "MADAH_BAKTI",
-                tag = "drawer_mb"
-            ) { onNavigate(AppRoute.BukuLagu("MADAH_BAKTI")) }
+                label = AppStrings.keuskupanTitle(language),
+                icon = Icons.Rounded.AccountBalance,
+                selected = currentRoute is AppRoute.GerejaIndonesia && currentRoute.initialTab == "KEUSKUPAN",
+                latinSubLabel = if (showIdSub) "Keuskupan di Indonesia" else null,
+                tag = "drawer_gcid_keuskupan"
+            ) { onNavigate(AppRoute.GerejaIndonesia("KEUSKUPAN")) }
             DrawerSubItem(
-                "Buku Ende dohot Tangiang Katolik (BETK)",
-                LiturgicalIcons.Betk,
-                currentRoute is AppRoute.BukuLagu && currentRoute.book == "BETK",
-                tag = "drawer_betk"
-            ) { onNavigate(AppRoute.BukuLagu("BETK")) }
+                label = AppStrings.kongregasiTitle(language),
+                icon = Icons.Rounded.Diversity3,
+                selected = currentRoute is AppRoute.GerejaIndonesia && currentRoute.initialTab == "KONGREGASI",
+                latinSubLabel = if (showIdSub) "Kongregasi dan Persaudaraan Biara" else null,
+                tag = "drawer_gcid_kongregasi"
+            ) { onNavigate(AppRoute.GerejaIndonesia("KONGREGASI")) }
+            DrawerSubItem(
+                label = AppStrings.karyaTitle(language),
+                icon = Icons.Rounded.VolunteerActivism,
+                selected = currentRoute is AppRoute.GerejaIndonesia && currentRoute.initialTab == "KARYA",
+                latinSubLabel = if (showIdSub) "Karya Pendidikan, Sosial dan Kesehatan" else null,
+                tag = "drawer_gcid_karya"
+            ) { onNavigate(AppRoute.GerejaIndonesia("KARYA")) }
+            DrawerSubItem(
+                label = AppStrings.awamTitle(language),
+                icon = Icons.Rounded.Groups,
+                selected = currentRoute is AppRoute.GerejaIndonesia && currentRoute.initialTab == "AWAM",
+                latinSubLabel = if (showIdSub) "Kaum Awam dan Organisasi" else null,
+                tag = "drawer_gcid_awam"
+            ) { onNavigate(AppRoute.GerejaIndonesia("AWAM")) }
 
             DrawerSectionRule()
 
@@ -721,10 +771,15 @@ private fun DrawerSubItem(
     isTopLevelHeading: Boolean = false,
     indent: androidx.compose.ui.unit.Dp = 10.dp,
     latinSubLabel: String? = null,
+    @DrawableRes iconRes: Int? = null,
     tag: String,
     onClick: () -> Unit
 ) {
     val extra = LocalSanctuaryColors.current
+    val itemTint = when {
+        isTopLevelHeading || selected -> extra.activeAccent
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
@@ -736,17 +791,26 @@ private fun DrawerSubItem(
             .padding(start = indent, end = 12.dp, top = 10.dp, bottom = 10.dp)
             .testTag(tag)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = when {
-                isTopLevelHeading || selected -> extra.activeAccent
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier
-                .padding(top = if (isTopLevelHeading) 1.dp else 0.dp)
-                .size(if (isTopLevelHeading) 20.dp else 18.dp)
-        )
+        if (iconRes != null) {
+            Image(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                colorFilter = ColorFilter.tint(itemTint),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .padding(top = if (isTopLevelHeading) 1.dp else 0.dp)
+                    .size(if (isTopLevelHeading) 20.dp else 18.dp)
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = itemTint,
+                modifier = Modifier
+                    .padding(top = if (isTopLevelHeading) 1.dp else 0.dp)
+                    .size(if (isTopLevelHeading) 20.dp else 18.dp)
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

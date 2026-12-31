@@ -28,6 +28,9 @@ sealed interface AppRoute {
     // Drawer: Buku Lagu
     data class BukuLagu(val book: String) : AppRoute // PUJI_SYUKUR, MADAH_BAKTI, BETK
 
+    // Drawer: Gereja Katolik di Indonesia
+    data class GerejaIndonesia(val initialTab: String = "KWI") : AppRoute // KWI, KEUSKUPAN, KONGREGASI, KARYA, AWAM
+
     // Drawer: Pengumuman
     data object Pengumuman : AppRoute
 

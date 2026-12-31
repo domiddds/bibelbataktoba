@@ -317,6 +317,14 @@ private fun AuthenticatedAppShell(
                                 onBack = { navigateTo(AppRoute.PerayaanIbadah) }
                             )
 
+                            is AppRoute.GerejaIndonesia -> GerejaIndonesiaScreen(
+                                initialTabKey = route.initialTab,
+                                viewModel = viewModel,
+                                nestedScrollConnection = nestedScrollConnection,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onBack = { navigateTo(AppRoute.PerayaanIbadah) }
+                            )
+
                             is AppRoute.KumpulanDoa -> PrayerCollectionScreen(
                                 title = "Kumpulan Doa",
                                 prayerTypeFilter = "KUMPULAN_DOA",
